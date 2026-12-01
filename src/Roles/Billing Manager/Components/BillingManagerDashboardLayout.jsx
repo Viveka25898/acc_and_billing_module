@@ -63,7 +63,7 @@ const BillingManagerDashboardLayout = () => {
       {/* Main Content Wrapper */}
       <div className="flex flex-col flex-1">
         {/* Navbar (Below Sidebar, but Fixed at Top) */}
-        <BillingManagerNavbar />
+        <BillingManagerNavbar showCalculator={showBillingSidebar} />
 
         {/* Page Content Area */}
         <div className="p-6 bg-gray-100 flex-1 overflow-auto">
