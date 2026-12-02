@@ -1,9 +1,55 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { toast } from 'react-toastify'
 import { openPassbookInNewTab } from '../utils/documentViewerHelper'
+import { fetchProtectedFileBlobUrl } from '../services/nonPoExpenseService'
 
 const NonPoBankPassbookModal = ({ isOpen, onClose, claim }) => {
   const [copiedField, setCopiedField] = useState(null)
+  const [resolvedUrl, setResolvedUrl] = useState(null)
+  const [loadingFile, setLoadingFile] = useState(false)
+  const [fileError, setFileError] = useState(null)
+
+  const fileUrl = claim?.passbookImage?.fileUrl
+  const fileName = claim?.passbookImage?.fileName || 'Bank_Passbook_Cheque_Proof.jpg'
+  const isPdf = /\.pdf$/i.test(fileName)
+
+  useEffect(() => {
+    let active = true
+    let objectUrl = null
+
+    if (!isOpen || !fileUrl) {
+      setResolvedUrl(null)
+      setFileError(null)
+      setLoadingFile(false)
+      return
+    }
+
+    const loadPreview = async () => {
+      setLoadingFile(true)
+      setFileError(null)
+      try {
+        objectUrl = await fetchProtectedFileBlobUrl(fileUrl)
+        if (active) {
+          setResolvedUrl(objectUrl)
+        } else {
+          URL.revokeObjectURL(objectUrl)
+        }
+      } catch (err) {
+        if (active) {
+          setFileError(err?.message || 'Unable to load passbook preview.')
+        }
+      } finally {
+        if (active) setLoadingFile(false)
+      }
+    }
+
+    loadPreview()
+
+    return () => {
+      active = false
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [isOpen, fileUrl])
 
   if (!isOpen || !claim) return null
 
@@ -99,9 +145,11 @@ const NonPoBankPassbookModal = ({ isOpen, onClose, claim }) => {
             <div className="bg-gray-200/70 px-4 py-2 flex items-center justify-between text-xs text-gray-600 border-b border-gray-200">
               <span className="font-medium flex items-center gap-1.5 truncate">
                 <span>📄</span>
-                {claim.passbookImage?.fileName || 'Bank_Passbook_Cheque_Proof.jpg'}
-                {claim.passbookImage?.size && (
-                  <span className="text-gray-400">({claim.passbookImage.size})</span>
+                {fileName}
+                {(claim.passbookImage?.size || claim.passbookImage?.fileSize) && (
+                  <span className="text-gray-400">
+                    ({claim.passbookImage.size || claim.passbookImage.fileSize})
+                  </span>
                 )}
               </span>
               <span className="text-[11px] text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded font-semibold">
@@ -109,9 +157,33 @@ const NonPoBankPassbookModal = ({ isOpen, onClose, claim }) => {
               </span>
             </div>
 
-            {/* Image Preview Box */}
-            <div className="min-h-[240px] max-h-[340px] overflow-auto p-4 flex items-center justify-center bg-gray-900/5">
-              {claim.passbookImage?.previewUrl ? (
+            {/* Image / PDF Preview Box */}
+            <div className="min-h-[240px] max-h-[360px] overflow-auto p-4 flex items-center justify-center bg-gray-900/5">
+              {loadingFile ? (
+                <div className="flex flex-col items-center gap-2 text-gray-500 py-8">
+                  <span className="w-7 h-7 border-3 border-green-600 border-t-transparent rounded-full animate-spin"></span>
+                  <span className="text-xs font-medium">Loading passbook proof...</span>
+                </div>
+              ) : fileError ? (
+                <div className="text-center py-6 px-4 text-xs text-red-600 space-y-2">
+                  <p className="font-semibold">⚠️ {fileError}</p>
+                  <p className="text-gray-500">Try clicking "Open in Full View" below.</p>
+                </div>
+              ) : resolvedUrl ? (
+                isPdf ? (
+                  <iframe
+                    src={resolvedUrl}
+                    title="Bank Passbook PDF Proof"
+                    className="w-full h-[320px] rounded-lg border border-gray-300 bg-white"
+                  />
+                ) : (
+                  <img
+                    src={resolvedUrl}
+                    alt="Bank Passbook / Cheque Proof"
+                    className="max-h-[320px] max-w-full rounded-lg shadow-md border border-gray-300 object-contain"
+                  />
+                )
+              ) : claim.passbookImage?.previewUrl ? (
                 <img
                   src={claim.passbookImage.previewUrl}
                   alt="Bank Passbook / Cheque Proof"

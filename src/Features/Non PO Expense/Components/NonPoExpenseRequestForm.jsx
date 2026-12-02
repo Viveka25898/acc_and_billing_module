@@ -1,11 +1,10 @@
 /* eslint-disable no-unused-vars */
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { NavLink, useNavigate, useParams } from 'react-router-dom'
-import { useSelector } from 'react-redux'
+import { useSelector, useDispatch } from 'react-redux'
 import { toast } from 'react-toastify'
 import { selectAuthContext } from '../../../Auth/authSlice'
 import {
-  EXPENSE_TYPES,
   URGENCY_OPTIONS,
   ATTACHMENT_TYPES,
   ALLOWED_FILE_EXTENSIONS,
@@ -13,29 +12,39 @@ import {
   MAX_ATTACHMENTS_COUNT,
   VALIDATION_LIMITS,
   formatAmountINR,
-  WORKFLOW_STATUS,
-  PAYMENT_STATUS,
 } from '../config/nonPoExpenseConfig'
 import {
-  getSitesList,
-  getClientsList,
-  getExpenseCategoriesByType,
-  createExpenseRequest,
-  updateExpenseDraft,
-  getExpenseRequestById,
-} from '../data/nonPoExpenseMockData'
+  fetchNonPoMasterData,
+  submitNonPoClaim,
+  resetSubmitState,
+  selectNonPoMasterData,
+  selectNonPoMasterLoading,
+  selectNonPoMasterError,
+  selectNonPoSubmitting,
+  selectNonPoSubmitError,
+} from '../../../store/slices/nonPoExpenseSlice'
+import { normalizeRegionCode, formatRequesterRole } from '../services/nonPoExpenseService'
 import NonPoConfirmDialog from './NonPoConfirmDialog'
 import NonPoStatusBadge from './NonPoStatusBadge'
-import NonPoUrgencyBadge from './NonPoUrgencyBadge'
 
 const NonPoExpenseRequestForm = ({
   role = 'employee',
   myRequestsPath = '/dashboard/employee/my-non-po-requests',
   mode = 'create', // 'create' or 'edit'
 }) => {
+  const dispatch = useDispatch()
   const navigate = useNavigate()
   const { claimId } = useParams()
   const authContext = useSelector(selectAuthContext)
+
+  // ─── Redux State ──────────────────────────────────────────────────────────
+  const masterData = useSelector(selectNonPoMasterData)
+  const masterLoading = useSelector(selectNonPoMasterLoading)
+  const masterError = useSelector(selectNonPoMasterError)
+  const isSubmitting = useSelector(selectNonPoSubmitting)
+  const submitError = useSelector(selectNonPoSubmitError)
+
+  const { financialYear, expenseTypes, categories, sites } = masterData
 
   // Determine starting approver label based on requester role
   const firstApproverLabel = useMemo(() => {
@@ -44,17 +53,13 @@ const NonPoExpenseRequestForm = ({
     return 'Regional Head (RH)'
   }, [role])
 
-  // ─── Masters State ────────────────────────────────────────────────────────
-  const [sites, setSites] = useState([])
-  const [clients, setClients] = useState([])
-
   // ─── Form Data State ──────────────────────────────────────────────────────
   const [formData, setFormData] = useState({
     // Section A: Requester
-    employeeCode: authContext?.empId || 'EMP0000012',
-    employeeName: authContext?.empName || 'Karan Malhotra',
-    requesterRole: authContext?.role || role,
-    region: authContext?.region || 'W',
+    employeeCode: authContext?.empId || '',
+    employeeName: authContext?.empName || '',
+    requesterRole: formatRequesterRole(authContext?.role || role),
+    region: normalizeRegionCode(authContext?.region) || authContext?.region || '',
 
     // Section B: Expense Details
     expenseType: '',
@@ -81,7 +86,7 @@ const NonPoExpenseRequestForm = ({
     nonPoJustification: '',
 
     // Section D: Bank Details for Payment
-    accountHolderName: '',
+    accountHolderName: authContext?.empName || '',
     bankName: '',
     bankAccountNo: '',
     confirmBankAccountNo: '',
@@ -96,74 +101,68 @@ const NonPoExpenseRequestForm = ({
   const [formErrors, setFormErrors] = useState({})
   const [generalError, setGeneralError] = useState('')
   const [showConfirmModal, setShowConfirmModal] = useState(false)
-  const [isSubmitting, setIsSubmitting] = useState(false)
   const [existingClaim, setExistingClaim] = useState(null)
-  const [isDataLoaded, setIsDataLoaded] = useState(false)
 
   const fileInputRef = useRef(null)
   const passbookInputRef = useRef(null)
 
-  // ─── Load Masters ─────────────────────────────────────────────────────────
+  // Sync authContext if it hydrates after mount
   useEffect(() => {
-    const loadAllMasters = async () => {
-      try {
-        const [sitesData, clientsData] = await Promise.all([
-          getSitesList(),
-          getClientsList(),
-        ])
-        setSites(sitesData)
-        setClients(clientsData)
-
-        // If in Edit Mode, fetch existing claim
-        if (mode === 'edit' && claimId) {
-          try {
-            const claim = await getExpenseRequestById(claimId)
-            setExistingClaim(claim)
-            setFormData({
-              ...claim,
-              amountRequested: String(claim.amountRequested || ''),
-              confirmBankAccountNo: claim.bankAccountNo || '',
-              isGstBill: claim.isGstBill || (claim.vendorGstin ? 'Yes' : 'No'),
-              vendorGstin: claim.vendorGstin || '',
-              invoiceNumber: claim.invoiceNumber || '',
-            })
-          } catch (err) {
-            toast.error('Could not load draft details')
-          }
-        }
-        setIsDataLoaded(true)
-      } catch (err) {
-        console.error('Error loading masters', err)
-      }
+    if (authContext) {
+      setFormData((prev) => ({
+        ...prev,
+        employeeCode: prev.employeeCode || authContext.empId || '',
+        employeeName: prev.employeeName || authContext.empName || '',
+        requesterRole: prev.requesterRole || formatRequesterRole(authContext.role || role),
+        region: prev.region || normalizeRegionCode(authContext.region) || authContext.region || '',
+        accountHolderName: prev.accountHolderName || authContext.empName || '',
+      }))
     }
-    loadAllMasters()
-  }, [mode, claimId])
+  }, [authContext, role])
 
-  // ─── Filtered Categories based on Expense Type ────────────────────────────
+  // ─── Load Masters via Redux API ───────────────────────────────────────────
+  const loadMasterData = () => {
+    dispatch(fetchNonPoMasterData(authContext?.region))
+  }
+
+  useEffect(() => {
+    dispatch(resetSubmitState())
+    loadMasterData()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch, authContext?.region])
+
+  // ─── Selected Expense Type Object ─────────────────────────────────────────
+  const selectedExpenseType = useMemo(() => {
+    if (!formData.expenseType) return null
+    return expenseTypes.find((et) => et.name === formData.expenseType) || null
+  }, [formData.expenseType, expenseTypes])
+
+  const requiresIncidentDate = Boolean(selectedExpenseType?.requiresIncidentDate)
+
+  // ─── Filtered Categories based on Selected Expense Type ───────────────────
   const availableCategories = useMemo(() => {
-    if (!formData.expenseType) return []
-    return getExpenseCategoriesByType(formData.expenseType)
-  }, [formData.expenseType])
+    if (!selectedExpenseType) return []
+    return categories.filter((c) => c.expenseTypeId === selectedExpenseType.id)
+  }, [selectedExpenseType, categories])
 
   // ─── Filtered Clients based on Selected Site ──────────────────────────────
   const availableClients = useMemo(() => {
-    if (!formData.siteId) return clients
-    const selectedSite = sites.find((s) => s.id === formData.siteId)
-    if (!selectedSite || !selectedSite.clientIds) return clients
-    return clients.filter((c) => selectedSite.clientIds.includes(c.id))
-  }, [formData.siteId, sites, clients])
+    if (!formData.siteId) return []
+    const selectedSite = sites.find((s) => s.siteId === formData.siteId)
+    return Array.isArray(selectedSite?.clients) ? selectedSite.clients : []
+  }, [formData.siteId, sites])
 
   // ─── Handle Site Change (Auto-sets Region & Cost Centre) ───────────────────
   const handleSiteChange = (e) => {
     const sId = e.target.value
-    const selected = sites.find((s) => s.id === sId)
+    const selected = sites.find((s) => s.siteId === sId)
     if (selected) {
       setFormData((prev) => ({
         ...prev,
         siteId: sId,
-        siteName: selected.name,
-        region: selected.region,
-        costCentre: selected.costCentre,
+        siteName: selected.siteName,
+        region: selected.region || prev.region,
+        costCentre: selected.costCentre || '',
         clientId: '',
         clientName: '',
       }))
@@ -183,14 +182,16 @@ const NonPoExpenseRequestForm = ({
   // ─── Handle Expense Type Change ───────────────────────────────────────────
   const handleExpenseTypeChange = (e) => {
     const val = e.target.value
+    const nextType = expenseTypes.find((et) => et.name === val)
     setFormData((prev) => ({
       ...prev,
       expenseType: val,
       categoryId: '',
       categoryName: '',
-      incidentDate: val === 'Emergency Repair' ? prev.incidentDate : '',
+      incidentDate: nextType?.requiresIncidentDate ? prev.incidentDate : '',
     }))
     clearFieldError('expenseType')
+    clearFieldError('incidentDate')
   }
 
   // ─── Standard Input Handler ───────────────────────────────────────────────
@@ -331,9 +332,9 @@ const NonPoExpenseRequestForm = ({
     if (!formData.expenseType) errors.expenseType = 'Expense Type is required.'
     if (!formData.categoryId) errors.categoryId = 'Expense Category is required.'
 
-    if (formData.expenseType === 'Emergency Repair') {
+    if (requiresIncidentDate) {
       if (!formData.incidentDate) {
-        errors.incidentDate = 'Incident Date is mandatory for Emergency Repairs.'
+        errors.incidentDate = `Incident Date is mandatory for ${formData.expenseType}.`
       } else if (new Date(formData.incidentDate) > new Date()) {
         errors.incidentDate = 'Incident Date cannot be in the future.'
       }
@@ -446,34 +447,38 @@ const NonPoExpenseRequestForm = ({
   }
 
   const handleConfirmedSubmit = async () => {
-    setIsSubmitting(true)
     try {
-      if (mode === 'edit' && claimId) {
-        const res = await updateExpenseDraft(claimId, formData, true)
-        toast.success(`Claim ${res.claimId} submitted for ${firstApproverLabel} Approval!`)
-      } else {
-        const res = await createExpenseRequest(formData, false)
-        toast.success(`Claim ${res.claimId} submitted successfully for ${firstApproverLabel} Approval!`)
-      }
+      const res = await dispatch(submitNonPoClaim(formData)).unwrap()
+      const nextStageLabel = res.assignedToName
+        ? `${res.currentStage || firstApproverLabel} (${res.assignedToName})`
+        : res.currentStage || firstApproverLabel
+      toast.success(`Claim ${res.claimId} submitted successfully! Routed to ${nextStageLabel}.`)
       setShowConfirmModal(false)
       navigate(myRequestsPath)
     } catch (err) {
-      toast.error('Submission failed. Please try again.')
-    } finally {
-      setIsSubmitting(false)
+      const message = typeof err === 'string' ? err : err?.message || 'Submission failed. Please try again.'
+      setGeneralError(message)
+      setShowConfirmModal(false)
+      toast.error(message)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }
 
   return (
-    <div className="px-4 pt-6 pb-28 max-w-5xl mx-auto">
+    <div className="px-3 sm:px-4 pt-4 sm:pt-6 pb-28 max-w-5xl mx-auto">
       {/* ── Page Header Strip ──────────────────────────────────────────────── */}
-      <div className="bg-gradient-to-r from-green-700 via-green-600 to-emerald-600 rounded-2xl p-6 text-white shadow-lg mb-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-gradient-to-r from-green-700 via-green-600 to-emerald-600 rounded-2xl p-4 sm:p-6 text-white shadow-lg mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-2xl">📝</span>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            <span className="text-xl sm:text-2xl">📝</span>
+            <h1 className="text-lg sm:text-2xl font-bold tracking-tight">
               {mode === 'edit' ? 'Edit Non-PO Expense Draft' : 'Create Non-PO / Emergency Expense Request'}
             </h1>
+            {financialYear && (
+              <span className="bg-white/20 text-white text-xs font-semibold px-2.5 py-0.5 rounded-full border border-white/30">
+                {financialYear}
+              </span>
+            )}
           </div>
           <p className="text-green-100 text-xs sm:text-sm">
             Raise genuine site emergency claims. Payment disbursement will be processed directly to the verified bank account.
@@ -481,34 +486,63 @@ const NonPoExpenseRequestForm = ({
         </div>
         <NavLink
           to={myRequestsPath}
-          className="bg-white/95 text-green-800 text-xs sm:text-sm font-semibold px-4 py-2 rounded-xl hover:bg-white shadow transition flex items-center gap-1.5"
+          className="self-start sm:self-auto bg-white/95 text-green-800 text-xs sm:text-sm font-semibold px-4 py-2 rounded-xl hover:bg-white shadow transition flex items-center gap-1.5 whitespace-nowrap"
         >
           <span>📋</span> My Requests
         </NavLink>
       </div>
 
-      {/* ── Summary Status Strip (Draft/Edit Mode) ─────────────────────────── */}
-      {mode === 'edit' && existingClaim && (
-        <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-xs mb-6 flex flex-wrap items-center justify-between gap-3 text-sm">
-          <div className="flex items-center gap-3">
-            <span className="font-mono font-bold text-gray-700 bg-gray-100 px-3 py-1 rounded-lg">
-              {existingClaim.claimId}
-            </span>
-            <NonPoStatusBadge status={existingClaim.workflowStatus} />
+      {/* ── Master Data Error Banner ───────────────────────────────────────── */}
+      {masterError && (
+        <div className="bg-red-50 border border-red-200 rounded-2xl p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-red-800 shadow-xs">
+          <div className="flex items-start gap-3">
+            <span className="text-xl">⚠️</span>
+            <div>
+              <p className="font-bold text-sm">Could not load form master data</p>
+              <p className="text-xs text-red-600 mt-0.5">{masterError}</p>
+            </div>
           </div>
-          <div className="text-gray-500 text-xs">
-            Created on: <span className="font-medium text-gray-700">{existingClaim.claimDate}</span>
-          </div>
+          <button
+            type="button"
+            onClick={loadMasterData}
+            className="self-start sm:self-auto px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl transition cursor-pointer whitespace-nowrap"
+          >
+            ↻ Retry Loading
+          </button>
         </div>
       )}
 
-      {/* ── Global Error Banner ────────────────────────────────────────────── */}
-      {generalError && (
-        <div className="bg-red-50 border-l-4 border-red-500 p-4 rounded-r-xl shadow-xs mb-6 text-red-700 text-sm flex items-center gap-3 animate-shake">
-          <span className="text-lg">⚠️</span>
-          <span className="font-medium">{generalError}</span>
+      {/* ── Master Data Loading Skeleton ───────────────────────────────────── */}
+      {masterLoading && sites.length === 0 ? (
+        <div className="bg-white border border-gray-200 rounded-2xl p-10 shadow-xs flex flex-col items-center justify-center gap-3 text-gray-500">
+          <span className="w-8 h-8 border-4 border-green-600 border-t-transparent rounded-full animate-spin"></span>
+          <p className="text-sm font-semibold text-gray-700">Loading sites, expense types & categories...</p>
+          <p className="text-xs text-gray-400">Fetching regional master data</p>
         </div>
-      )}
+      ) : (
+        <>
+          {/* ── Summary Status Strip (Draft/Edit Mode) ─────────────────────────── */}
+          {mode === 'edit' && existingClaim && (
+            <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-xs mb-6 flex flex-wrap items-center justify-between gap-3 text-sm">
+              <div className="flex items-center gap-3">
+                <span className="font-mono font-bold text-gray-700 bg-gray-100 px-3 py-1 rounded-lg">
+                  {existingClaim.claimId}
+                </span>
+                <NonPoStatusBadge status={existingClaim.workflowStatus} />
+              </div>
+              <div className="text-gray-500 text-xs">
+                Created on: <span className="font-medium text-gray-700">{existingClaim.claimDate}</span>
+              </div>
+            </div>
+          )}
+
+          {/* ── Global Error Banner ────────────────────────────────────────────── */}
+          {(generalError || submitError) && (
+            <div className="bg-red-50 border-l-4 border-red-500 p-4 rounded-r-xl shadow-xs mb-6 text-red-700 text-sm flex items-center gap-3 animate-shake">
+              <span className="text-lg">⚠️</span>
+              <span className="font-medium">{generalError || submitError}</span>
+            </div>
+          )}
 
       {/* ── Main Form Container ───────────────────────────────────────────── */}
       <form onSubmit={handleSubmitClick} className="space-y-6">
@@ -588,8 +622,8 @@ const NonPoExpenseRequestForm = ({
                 >
                   <option value="">-- Select Active Site in Your Region --</option>
                   {sites.map((site) => (
-                    <option key={site.id} value={site.id}>
-                      {site.code} - {site.name} ({site.regionName} Region)
+                    <option key={site.siteId} value={site.siteId}>
+                      {site.siteCode} - {site.siteName} ({site.region} Region)
                     </option>
                   ))}
                 </select>
@@ -626,9 +660,9 @@ const NonPoExpenseRequestForm = ({
                   }`}
                 >
                   <option value="">-- Select Expense Type --</option>
-                  {EXPENSE_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {type}
+                  {expenseTypes.map((type) => (
+                    <option key={type.id} value={type.name}>
+                      {type.name}
                     </option>
                   ))}
                 </select>
@@ -693,8 +727,8 @@ const NonPoExpenseRequestForm = ({
                 </select>
               </div>
 
-              {/* Incident Date (Conditional: Emergency Repair) */}
-              {formData.expenseType === 'Emergency Repair' && (
+              {/* Incident Date (Conditional based on expenseType.requiresIncidentDate) */}
+              {requiresIncidentDate && (
                 <div>
                   <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
                     Incident Date <span className="text-red-500">*</span>
@@ -770,11 +804,11 @@ const NonPoExpenseRequestForm = ({
                     value={formData.clientId}
                     onChange={(e) => {
                       const cId = e.target.value
-                      const selected = clients.find((c) => c.id === cId)
+                      const selected = availableClients.find((c) => c.clientId === cId)
                       setFormData((prev) => ({
                         ...prev,
                         clientId: cId,
-                        clientName: selected ? selected.name : '',
+                        clientName: selected ? selected.clientName : '',
                       }))
                       clearFieldError('clientId')
                     }}
@@ -782,10 +816,12 @@ const NonPoExpenseRequestForm = ({
                       formErrors.clientId ? 'border-red-500 bg-red-50/30' : 'border-gray-300'
                     }`}
                   >
-                    <option value="">-- Select Client Linked to Site --</option>
+                    <option value="">
+                      {formData.siteId ? '-- Select Client Linked to Site --' : '-- Select Site First --'}
+                    </option>
                     {availableClients.map((client) => (
-                      <option key={client.id} value={client.id}>
-                        {client.name}
+                      <option key={client.clientId} value={client.clientId}>
+                        {client.clientName}
                       </option>
                     ))}
                   </select>
@@ -1223,7 +1259,8 @@ const NonPoExpenseRequestForm = ({
             {/* Uploaded File List Table */}
             {formData.attachments.length > 0 && (
               <div className="border border-gray-200 rounded-xl overflow-hidden mt-3">
-                <table className="w-full text-left text-sm">
+                <div className="overflow-x-auto w-full">
+                  <table className="w-full text-left text-sm min-w-[520px]">
                   <thead className="bg-gray-50 text-gray-600 text-xs uppercase tracking-wider border-b border-gray-200">
                     <tr>
                       <th className="px-4 py-2.5">File Name</th>
@@ -1266,6 +1303,7 @@ const NonPoExpenseRequestForm = ({
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
             )}
           </div>
@@ -1328,6 +1366,8 @@ const NonPoExpenseRequestForm = ({
         onConfirm={handleConfirmedSubmit}
         onCancel={() => setShowConfirmModal(false)}
       />
+        </>
+      )}
     </div>
   )
 }

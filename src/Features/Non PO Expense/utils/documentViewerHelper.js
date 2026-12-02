@@ -5,6 +5,29 @@
  * in a new browser tab with clean rendering for both live files and mock records.
  */
 
+import { fetchProtectedFileBlobUrl } from '../services/nonPoExpenseService'
+
+/**
+ * Open a protected API fileUrl in a new tab using axiosInstance (attaches JWT & uses Vite proxy).
+ * Opens the tab synchronously first to avoid browser popup blockers.
+ */
+const openProtectedFileUrl = async (fileUrl) => {
+  const newTab = window.open('', '_blank')
+  try {
+    const blobUrl = await fetchProtectedFileBlobUrl(fileUrl)
+    if (newTab) {
+      newTab.location.href = blobUrl
+      newTab.focus()
+    } else {
+      window.open(blobUrl, '_blank')
+    }
+  } catch (err) {
+    if (newTab) newTab.close()
+    // Fallback to direct URL if blob fetch fails
+    window.open(fileUrl, '_blank')
+  }
+}
+
 /**
  * Open any attachment (PDF, image, job sheet) in a new browser tab.
  */
@@ -19,7 +42,13 @@ export const openAttachmentInNewTab = (attachment, claim = {}) => {
     return
   }
 
-  // 2. If it already has a direct previewUrl or url
+  // 2. If it has a backend API fileUrl
+  if (attachment.fileUrl) {
+    openProtectedFileUrl(attachment.fileUrl)
+    return
+  }
+
+  // 3. If it already has a direct previewUrl or url
   if (attachment.previewUrl) {
     const win = window.open(attachment.previewUrl, '_blank')
     if (win) win.focus()
@@ -206,7 +235,13 @@ export const openAttachmentInNewTab = (attachment, claim = {}) => {
 export const openPassbookInNewTab = (claim = {}) => {
   if (!claim) return
 
-  // 1. If live previewUrl exists
+  // 1. If backend API fileUrl exists
+  if (claim.passbookImage?.fileUrl) {
+    openProtectedFileUrl(claim.passbookImage.fileUrl)
+    return
+  }
+
+  // 2. If live previewUrl exists
   if (claim.passbookImage?.previewUrl) {
     const win = window.open(claim.passbookImage.previewUrl, '_blank')
     if (win) win.focus()

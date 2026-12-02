@@ -115,7 +115,7 @@ export const PAYEE_TYPES = [
 export const ATTACHMENT_TYPES = [
   'Invoice',
   'Quotation',
-  'Photo',
+  'Incident Photo',
   'Incident Report',
   'Approval Evidence',
   'Other',

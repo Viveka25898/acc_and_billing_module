@@ -1,0 +1,286 @@
+/**
+ * nonPoExpenseService.js
+ * ─────────────────────────────────────────────────────────────
+ * API service layer for Non-PO / Emergency Expense feature.
+ * Uses centralized axiosInstance (baseURL = VITE_API_BASE_URL).
+ */
+
+import axiosInstance from '../../../api/axiosInstance'
+
+const BASE_PATHS = ['/accounts/non-po-expenses', '/non-po-expenses']
+
+const REGION_CODE_MAP = {
+  N: 'N',
+  NORTH: 'N',
+  S: 'S',
+  SOUTH: 'S',
+  E: 'E',
+  EAST: 'E',
+  W: 'W',
+  WEST: 'W',
+}
+
+export const normalizeRegionCode = (region) => {
+  if (!region || typeof region !== 'string') return ''
+  const upper = region.trim().toUpperCase()
+  return REGION_CODE_MAP[upper] || ''
+}
+
+const ROLE_LABEL_MAP = {
+  employee: 'Employee',
+  'operation-executive': 'Operation Executive',
+  'operation-manager': 'Operation Manager',
+  'line-manager': 'Line Manager',
+  'regional-head': 'Regional Head',
+  'avp-operations': 'AVP Operations',
+  'vp-operations': 'VP Operations',
+  ae: 'Account Executive',
+  'account-executive': 'Account Executive',
+  'account-manager': 'Accounts Manager',
+}
+
+export const formatRequesterRole = (role) => {
+  if (!role || typeof role !== 'string') return ''
+  const trimmed = role.trim()
+  const key = trimmed.toLowerCase().replace(/[_\s]+/g, '-')
+  if (ROLE_LABEL_MAP[key]) return ROLE_LABEL_MAP[key]
+  return trimmed
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+}
+
+const getWithFallback = async (suffix, config = {}) => {
+  let lastError = null
+  for (const base of BASE_PATHS) {
+    try {
+      return await axiosInstance.get(`${base}${suffix}`, config)
+    } catch (err) {
+      lastError = err
+      if (err?.response?.status === 404) {
+        continue
+      }
+      throw err
+    }
+  }
+  throw lastError
+}
+
+const postWithFallback = async (suffix, data, config = {}) => {
+  let lastError = null
+  for (const base of BASE_PATHS) {
+    try {
+      return await axiosInstance.post(`${base}${suffix}`, data, config)
+    } catch (err) {
+      lastError = err
+      if (err?.response?.status === 404) {
+        continue
+      }
+      throw err
+    }
+  }
+  throw lastError
+}
+
+/**
+ * 1. Get Master Data for Non-PO Request Form
+ * GET /accounts/non-po-expenses/master-data?region=W
+ * @param {string} [region] Optional region code ('W' | 'E' | 'N' | 'S')
+ */
+export const getNonPoMasterData = async (region) => {
+  const params = {}
+  const normalizedRegion = normalizeRegionCode(region)
+  if (normalizedRegion) {
+    params.region = normalizedRegion
+  }
+
+  const response = await getWithFallback('/master-data', { params })
+  const body = response?.data
+
+  if (!body?.success || !body?.data) {
+    throw new Error(body?.message || 'Failed to load Non-PO master data.')
+  }
+
+  return {
+    financialYear: body.data.financialYear || '',
+    expenseTypes: Array.isArray(body.data.expenseTypes) ? body.data.expenseTypes : [],
+    categories: Array.isArray(body.data.categories) ? body.data.categories : [],
+    sites: Array.isArray(body.data.sites) ? body.data.sites : [],
+  }
+}
+
+/**
+ * 2. Submit New Non-PO Expense Claim
+ * POST /accounts/non-po-expenses (multipart/form-data)
+ * @param {Object} payload Form values + File objects
+ */
+export const submitNonPoClaim = async (payload) => {
+  const formData = new FormData()
+
+  // Requester details
+  formData.append('employeeId', payload.employeeCode || payload.employeeId || '')
+  formData.append('employeeName', payload.employeeName || '')
+  formData.append('requesterRole', formatRequesterRole(payload.requesterRole))
+  formData.append('region', normalizeRegionCode(payload.region) || payload.region || '')
+
+  // Expense details
+  formData.append('expenseType', payload.expenseType || '')
+  formData.append('urgency', payload.urgency || 'normal')
+  if (payload.incidentDate) {
+    formData.append('incidentDate', payload.incidentDate)
+  }
+  formData.append('categoryId', payload.categoryId || '')
+  formData.append('categoryName', payload.categoryName || '')
+  formData.append('billable', payload.billable || 'No')
+
+  if (payload.billable === 'Yes') {
+    if (payload.clientId) formData.append('clientId', payload.clientId)
+    if (payload.clientName) formData.append('clientName', payload.clientName)
+  }
+
+  // Site & Cost Centre
+  formData.append('siteId', payload.siteId || '')
+  formData.append('siteName', payload.siteName || '')
+  formData.append('costCentre', payload.costCentre || '')
+  formData.append('expenseDate', payload.expenseDate || '')
+
+  // Justification & Amount
+  formData.append('claimReason', (payload.claimReason || '').trim())
+  formData.append('nonPoJustification', (payload.nonPoJustification || '').trim())
+  formData.append('amountRequested', String(payload.amountRequested ?? ''))
+
+  // Bank Details
+  formData.append('accountHolderName', (payload.accountHolderName || '').trim())
+  formData.append('bankName', (payload.bankName || '').trim())
+  formData.append('bankAccountNo', (payload.bankAccountNo || '').trim())
+  formData.append('ifscCode', (payload.ifscCode || '').trim().toUpperCase())
+
+  // GST Details
+  formData.append('isGstBill', payload.isGstBill || 'No')
+  if (payload.isGstBill === 'Yes') {
+    formData.append('vendorGstin', (payload.vendorGstin || '').trim().toUpperCase())
+    formData.append('invoiceNumber', (payload.invoiceNumber || '').trim())
+  }
+
+  // Passbook / Cancelled Cheque File
+  if (payload.passbookImage?.rawFile instanceof File) {
+    formData.append('passbookImage', payload.passbookImage.rawFile)
+  }
+
+  // Supporting Attachments + Parallel attachmentTypes
+  const attachments = Array.isArray(payload.attachments) ? payload.attachments : []
+  attachments.forEach((att) => {
+    if (att?.rawFile instanceof File) {
+      formData.append('attachmentTypes', att.type || 'Other')
+      formData.append('attachments', att.rawFile)
+    }
+  })
+
+  const response = await postWithFallback('', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  })
+
+  const body = response?.data
+  if (!body?.success) {
+    throw new Error(body?.message || 'Failed to submit Non-PO expense claim.')
+  }
+
+  return body
+}
+
+/**
+ * 3. List My Non-PO Expense Claims
+ * GET /accounts/non-po-expenses/my-requests
+ * @param {Object} params { search, status, urgency, date, page, pageSize }
+ */
+export const getMyNonPoRequests = async (params = {}) => {
+  const cleanParams = {}
+
+  if (params.search && params.search.trim()) {
+    cleanParams.search = params.search.trim()
+  }
+  if (params.status && params.status !== 'ALL') {
+    cleanParams.status = params.status
+  }
+  if (params.urgency && params.urgency !== 'ALL') {
+    cleanParams.urgency = params.urgency
+  }
+  if (params.date) {
+    cleanParams.date = params.date
+  }
+  cleanParams.page = params.page || 1
+  cleanParams.pageSize = Math.min(100, Math.max(1, params.pageSize || 10))
+
+  const response = await getWithFallback('/my-requests', { params: cleanParams })
+  const body = response?.data
+
+  if (!body?.success) {
+    throw new Error(body?.message || 'Failed to load your Non-PO expense claims.')
+  }
+
+  return {
+    requests: Array.isArray(body.requests) ? body.requests : [],
+    pagination: body.pagination || {
+      currentPage: cleanParams.page,
+      pageSize: cleanParams.pageSize,
+      totalItems: 0,
+      totalPages: 1,
+    },
+    stats: body.stats || {
+      total: 0,
+      drafts: 0,
+      pending: 0,
+      approved: 0,
+      rejected: 0,
+    },
+  }
+}
+
+/**
+ * 4. Get Single Non-PO Claim Detail
+ * GET /accounts/non-po-expenses/:claimId
+ * @param {string} claimId e.g. 'NPO-2026-N-000001'
+ */
+export const getNonPoClaimDetail = async (claimId) => {
+  if (!claimId) {
+    throw new Error('Claim ID is required to fetch details.')
+  }
+
+  const response = await getWithFallback(`/${encodeURIComponent(claimId)}`)
+  const body = response?.data
+
+  if (!body?.success || !body?.claim) {
+    throw new Error(body?.message || 'Failed to load Non-PO claim details.')
+  }
+
+  return body.claim
+}
+
+/**
+ * Fetch a protected attachment/passbook file via axiosInstance (attaches JWT & uses Vite proxy)
+ * and return an Object URL for viewing or downloading.
+ * @param {string} fileUrl Full or relative URL returned by the API
+ */
+export const fetchProtectedFileBlobUrl = async (fileUrl) => {
+  if (!fileUrl) throw new Error('File URL is missing.')
+
+  let requestUrl = fileUrl
+  const baseUrl = import.meta.env.VITE_API_BASE_URL || '/legacy/api/v1'
+
+  // If API returned a full URL (e.g. https://dev-int.ismart.org/legacy/api/v1/accounts/...),
+  // strip the baseURL prefix so axiosInstance uses its configured baseURL & Vite proxy.
+  const marker = '/legacy/api/v1'
+  const idx = fileUrl.indexOf(marker)
+  if (idx !== -1) {
+    requestUrl = fileUrl.slice(idx + marker.length)
+  } else if (baseUrl && fileUrl.startsWith(baseUrl)) {
+    requestUrl = fileUrl.slice(baseUrl.length)
+  }
+
+  const response = await axiosInstance.get(requestUrl, {
+    responseType: 'blob',
+  })
+
+  return URL.createObjectURL(response.data)
+}

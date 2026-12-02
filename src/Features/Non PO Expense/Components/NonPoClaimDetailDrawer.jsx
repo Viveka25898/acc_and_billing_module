@@ -8,6 +8,9 @@ const NonPoClaimDetailDrawer = ({
   isOpen,
   onClose,
   claim,
+  isLoading = false,
+  error = null,
+  onRetry,
   onApprove,
   onReject,
   onOpenPassbook,
@@ -15,11 +18,11 @@ const NonPoClaimDetailDrawer = ({
   isApproving,
   canAction = false,
 }) => {
-  if (!isOpen || !claim) return null
+  if (!isOpen) return null
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-black/60 backdrop-blur-xs animate-fadeIn"
       onClick={onClose}
     >
       <div
@@ -27,24 +30,28 @@ const NonPoClaimDetailDrawer = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-gradient-to-r from-green-700 via-green-600 to-emerald-600 px-6 py-4 text-white flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <span className="text-2xl">📋</span>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base sm:text-lg font-bold tracking-tight font-mono">{claim.claimId}</h3>
-                <NonPoStatusBadge status={claim.workflowStatus} />
-                <NonPoUrgencyBadge urgency={claim.urgency} />
+        <div className="bg-gradient-to-r from-green-700 via-green-600 to-emerald-600 px-4 sm:px-6 py-4 text-white flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="text-xl sm:text-2xl flex-shrink-0">📋</span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm sm:text-lg font-bold tracking-tight font-mono">
+                  {claim?.claimId || 'Claim Details'}
+                </h3>
+                {claim?.workflowStatus && <NonPoStatusBadge status={claim.workflowStatus} />}
+                {claim?.urgency && <NonPoUrgencyBadge urgency={claim.urgency} />}
               </div>
-              <p className="text-xs text-green-100 mt-0.5">
-                Created on {formatDateDMY(claim.claimDate)} • FY {claim.financialYear || '2026-27'}
-              </p>
+              {claim && (
+                <p className="text-xs text-green-100 mt-0.5">
+                  Created on {formatDateDMY(claim.claimDate)} • {claim.financialYear || 'FY 2026-27'}
+                </p>
+              )}
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-white/80 hover:text-white hover:bg-white/10 rounded-lg p-1.5 transition text-lg leading-none cursor-pointer"
+            className="text-white/80 hover:text-white hover:bg-white/10 rounded-lg p-1.5 transition text-lg leading-none cursor-pointer flex-shrink-0"
             aria-label="Close"
           >
             ✕
@@ -52,7 +59,32 @@ const NonPoClaimDetailDrawer = ({
         </div>
 
         {/* Content Body */}
-        <div className="p-6 overflow-y-auto space-y-6 text-xs sm:text-sm text-gray-700">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 sm:space-y-6 text-xs sm:text-sm text-gray-700">
+          {isLoading ? (
+            <div className="py-16 flex flex-col items-center justify-center gap-3 text-gray-500">
+              <span className="w-8 h-8 border-4 border-green-600 border-t-transparent rounded-full animate-spin"></span>
+              <p className="text-sm font-semibold text-gray-700">Loading claim details...</p>
+              <p className="text-xs text-gray-400">Fetching attachments, bank info & approval trail</p>
+            </div>
+          ) : error ? (
+            <div className="bg-red-50 border border-red-200 rounded-2xl p-6 text-center space-y-3">
+              <span className="text-3xl block">⚠️</span>
+              <p className="font-bold text-red-800 text-sm">Could not load claim details</p>
+              <p className="text-xs text-red-600">{error}</p>
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl transition cursor-pointer"
+                >
+                  ↻ Retry
+                </button>
+              )}
+            </div>
+          ) : !claim ? (
+            <div className="py-12 text-center text-gray-400 text-sm">No claim data available.</div>
+          ) : (
+            <>
 
           {/* Amount & Requester Highlight Strip */}
           <div className="bg-gradient-to-r from-emerald-50 to-green-50/50 border border-emerald-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
@@ -247,7 +279,7 @@ const NonPoClaimDetailDrawer = ({
                           {att.fileName}
                         </span>
                         <span className="text-[10px] text-gray-400">
-                          {att.type} • {att.size}
+                          {att.type} • {att.size || att.fileSize || '—'}
                         </span>
                       </div>
                     </div>
@@ -344,11 +376,13 @@ const NonPoClaimDetailDrawer = ({
               })}
             </div>
           </div>
+            </>
+          )}
 
         </div>
 
         {/* Footer Actions */}
-        <div className="bg-gray-50 px-6 py-3.5 border-t border-gray-200 flex items-center justify-between gap-3">
+        <div className="bg-gray-50 px-4 sm:px-6 py-3.5 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -357,7 +391,7 @@ const NonPoClaimDetailDrawer = ({
             >
               Close
             </button>
-            {claim.expenseVoucher && (
+            {claim?.expenseVoucher && (
               <button
                 type="button"
                 onClick={() => onViewVoucher && onViewVoucher(claim)}
@@ -368,7 +402,7 @@ const NonPoClaimDetailDrawer = ({
             )}
           </div>
 
-          {canAction && (
+          {canAction && claim && !isLoading && !error && (
             <div className="flex items-center gap-3">
               <button
                 type="button"
