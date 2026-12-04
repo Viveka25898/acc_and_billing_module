@@ -75,6 +75,54 @@ export const fetchNonPoClaimDetail = createAsyncThunk(
   }
 )
 
+/** Fetch Regional Head Approval Inbox */
+export const fetchRegionalHeadInbox = createAsyncThunk(
+  'nonPoExpense/fetchRegionalHeadInbox',
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await nonPoService.getRegionalHeadInbox(params)
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err))
+    }
+  }
+)
+
+/** Approve Claim by Regional Head */
+export const approveRegionalHeadClaimThunk = createAsyncThunk(
+  'nonPoExpense/approveRegionalHeadClaim',
+  async ({ claimId, comments }, { rejectWithValue }) => {
+    try {
+      return await nonPoService.approveRegionalHeadClaim(claimId, comments)
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err))
+    }
+  },
+  {
+    condition: ({ claimId }, { getState }) => {
+      const { approvingClaimIds } = getState().nonPoExpense || {}
+      if (approvingClaimIds?.[claimId]) return false
+    },
+  }
+)
+
+/** Reject Claim by Regional Head */
+export const rejectRegionalHeadClaimThunk = createAsyncThunk(
+  'nonPoExpense/rejectRegionalHeadClaim',
+  async ({ claimId, rejectionReason }, { rejectWithValue }) => {
+    try {
+      return await nonPoService.rejectRegionalHeadClaim(claimId, rejectionReason)
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err))
+    }
+  },
+  {
+    condition: (_, { getState }) => {
+      const { rejecting } = getState().nonPoExpense || {}
+      if (rejecting) return false
+    },
+  }
+)
+
 // ─── Initial State ───────────────────────────────────────────────────────────
 
 const initialState = {
@@ -111,6 +159,26 @@ const initialState = {
   claimDetail: null,
   detailLoading: false,
   detailError: null,
+
+  approvalInbox: {
+    requests: [],
+    kpis: {
+      pendingCount: 0,
+      pendingTotalAmount: 0,
+      criticalCount: 0,
+      totalProcessed: 0,
+    },
+    pagination: {
+      currentPage: 1,
+      pageSize: 10,
+      totalItems: 0,
+      totalPages: 1,
+    },
+  },
+  inboxLoading: false,
+  inboxError: null,
+  approvingClaimIds: {},
+  rejecting: false,
 }
 
 // ─── Slice ───────────────────────────────────────────────────────────────────
@@ -124,6 +192,7 @@ const nonPoExpenseSlice = createSlice({
       state.submitError = null
       state.myError = null
       state.detailError = null
+      state.inboxError = null
     },
     resetSubmitState: (state) => {
       state.submitting = false
@@ -198,6 +267,48 @@ const nonPoExpenseSlice = createSlice({
         state.detailLoading = false
         state.detailError = action.payload || 'Failed to load claim details.'
       })
+
+    // ── Regional Head Inbox ──
+    builder
+      .addCase(fetchRegionalHeadInbox.pending, (state) => {
+        state.inboxLoading = true
+        state.inboxError = null
+      })
+      .addCase(fetchRegionalHeadInbox.fulfilled, (state, action) => {
+        state.inboxLoading = false
+        state.approvalInbox = action.payload
+      })
+      .addCase(fetchRegionalHeadInbox.rejected, (state, action) => {
+        state.inboxLoading = false
+        state.inboxError = action.payload || 'Failed to load approval inbox.'
+      })
+
+    // ── Regional Head Approve ──
+    builder
+      .addCase(approveRegionalHeadClaimThunk.pending, (state, action) => {
+        const cid = action.meta?.arg?.claimId
+        if (cid) state.approvingClaimIds[cid] = true
+      })
+      .addCase(approveRegionalHeadClaimThunk.fulfilled, (state, action) => {
+        const cid = action.meta?.arg?.claimId
+        if (cid) delete state.approvingClaimIds[cid]
+      })
+      .addCase(approveRegionalHeadClaimThunk.rejected, (state, action) => {
+        const cid = action.meta?.arg?.claimId
+        if (cid) delete state.approvingClaimIds[cid]
+      })
+
+    // ── Regional Head Reject ──
+    builder
+      .addCase(rejectRegionalHeadClaimThunk.pending, (state) => {
+        state.rejecting = true
+      })
+      .addCase(rejectRegionalHeadClaimThunk.fulfilled, (state) => {
+        state.rejecting = false
+      })
+      .addCase(rejectRegionalHeadClaimThunk.rejected, (state) => {
+        state.rejecting = false
+      })
   },
 })
 
@@ -221,5 +332,11 @@ export const selectMyNonPoError = (state) => state.nonPoExpense.myError
 export const selectNonPoClaimDetail = (state) => state.nonPoExpense.claimDetail
 export const selectNonPoDetailLoading = (state) => state.nonPoExpense.detailLoading
 export const selectNonPoDetailError = (state) => state.nonPoExpense.detailError
+
+export const selectNonPoApprovalInbox = (state) => state.nonPoExpense.approvalInbox
+export const selectNonPoInboxLoading = (state) => state.nonPoExpense.inboxLoading
+export const selectNonPoInboxError = (state) => state.nonPoExpense.inboxError
+export const selectNonPoApprovingIds = (state) => state.nonPoExpense.approvingClaimIds
+export const selectNonPoRejecting = (state) => state.nonPoExpense.rejecting
 
 export default nonPoExpenseSlice.reducer

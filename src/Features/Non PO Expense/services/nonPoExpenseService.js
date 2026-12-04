@@ -284,3 +284,103 @@ export const fetchProtectedFileBlobUrl = async (fileUrl) => {
 
   return URL.createObjectURL(response.data)
 }
+
+const SORT_BY_MAP = {
+  newest: 'newest',
+  oldest: 'oldest',
+  amountDesc: 'amount_desc',
+  amount_desc: 'amount_desc',
+  amountAsc: 'amount_asc',
+  amount_asc: 'amount_asc',
+  urgency: 'urgency',
+}
+
+/**
+ * 5. Regional Head Inbox (Pending & All Claims)
+ * GET /accounts/non-po-expenses/regional-head-inbox
+ * @param {Object} params { tab, urgency, expenseType, sortBy, search, page, pageSize }
+ */
+export const getRegionalHeadInbox = async (params = {}) => {
+  const cleanParams = {
+    tab: params.tab === 'all' ? 'all' : 'pending',
+    page: params.page || 1,
+    pageSize: Math.min(100, Math.max(1, params.pageSize || 10)),
+  }
+
+  if (params.urgency && params.urgency !== 'all') {
+    cleanParams.urgency = params.urgency
+  }
+  if (params.expenseType && params.expenseType !== 'all') {
+    cleanParams.expenseType = params.expenseType
+  }
+  if (params.sortBy && SORT_BY_MAP[params.sortBy]) {
+    cleanParams.sortBy = SORT_BY_MAP[params.sortBy]
+  }
+  if (params.search && params.search.trim()) {
+    cleanParams.search = params.search.trim()
+  }
+
+  const response = await getWithFallback('/regional-head-inbox', { params: cleanParams })
+  const body = response?.data
+
+  if (!body?.success) {
+    throw new Error(body?.message || 'Failed to load Regional Head approval inbox.')
+  }
+
+  return {
+    kpis: body.kpis || {
+      pendingCount: 0,
+      pendingTotalAmount: 0,
+      criticalCount: 0,
+      totalProcessed: 0,
+    },
+    pagination: body.pagination || {
+      currentPage: cleanParams.page,
+      pageSize: cleanParams.pageSize,
+      totalItems: 0,
+      totalPages: 1,
+    },
+    requests: Array.isArray(body.requests) ? body.requests : [],
+  }
+}
+
+/**
+ * 6. Regional Head Approve Claim
+ * POST /accounts/non-po-expenses/:claimId/regional-head-approve
+ */
+export const approveRegionalHeadClaim = async (claimId, comments = 'Approved by Regional Head') => {
+  if (!claimId) throw new Error('Claim ID is required for approval.')
+
+  const response = await postWithFallback(`/${encodeURIComponent(claimId)}/regional-head-approve`, {
+    comments: (comments || 'Approved by Regional Head').trim(),
+  })
+  const body = response?.data
+
+  if (!body?.success) {
+    throw new Error(body?.message || 'Failed to approve claim.')
+  }
+
+  return body
+}
+
+/**
+ * 7. Regional Head Reject Claim
+ * POST /accounts/non-po-expenses/:claimId/regional-head-reject
+ */
+export const rejectRegionalHeadClaim = async (claimId, rejectionReason = '') => {
+  if (!claimId) throw new Error('Claim ID is required for rejection.')
+  if (!rejectionReason || !rejectionReason.trim()) {
+    throw new Error('Rejection reason is mandatory.')
+  }
+
+  const response = await postWithFallback(`/${encodeURIComponent(claimId)}/regional-head-reject`, {
+    rejectionReason: rejectionReason.trim(),
+  })
+  const body = response?.data
+
+  if (!body?.success) {
+    throw new Error(body?.message || 'Failed to reject claim.')
+  }
+
+  return body
+}

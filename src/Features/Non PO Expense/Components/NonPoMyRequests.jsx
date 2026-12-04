@@ -283,23 +283,23 @@ const NonPoMyRequests = ({
 
       {/* ── Table Container ────────────────────────────────────────────────── */}
       <div className="bg-white border border-gray-200 rounded-2xl shadow-xs overflow-hidden">
-        <div className="overflow-x-auto min-h-[300px]">
-          <table className="w-full text-left text-sm min-w-[980px]">
-            <thead className="bg-gray-50/80 text-gray-600 text-xs uppercase tracking-wider border-b border-gray-200">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-gray-50/80 text-gray-600 text-[11px] uppercase tracking-wider border-b border-gray-200">
               <tr>
-                <th className="px-3 py-3.5 font-bold text-center w-14">Sr. No.</th>
-                <th className="px-4 py-3.5 font-bold">Claim ID</th>
-                <th className="px-4 py-3.5 font-bold">Claim Date</th>
-                <th className="px-4 py-3.5 font-bold">Expense Type</th>
-                <th className="px-4 py-3.5 font-bold">Site & Location</th>
-                <th className="px-4 py-3.5 font-bold">Urgency</th>
-                <th className="px-4 py-3.5 font-bold">Amount</th>
-                <th className="px-4 py-3.5 font-bold">Workflow Status</th>
-                <th className="px-4 py-3.5 font-bold">Current Stage</th>
-                <th className="px-4 py-3.5 font-bold text-right">Actions</th>
+                <th className="px-2.5 py-3 font-bold text-center w-12">Sr.</th>
+                <th className="px-3 py-3 font-bold">Claim ID</th>
+                <th className="px-3 py-3 font-bold">Claim Date</th>
+                <th className="px-3 py-3 font-bold">Expense Type</th>
+                <th className="px-3 py-3 font-bold">Site & Location</th>
+                <th className="px-3 py-3 font-bold">Urgency</th>
+                <th className="px-3 py-3 font-bold">Amount</th>
+                <th className="px-3 py-3 font-bold">Workflow Status</th>
+                <th className="px-3 py-3 font-bold">Current Stage</th>
+                <th className="px-3 py-3 font-bold text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 text-xs sm:text-sm">
+            <tbody className="divide-y divide-gray-100 text-xs">
               {loading ? (
                 <tr>
                   <td colSpan={10} className="py-16 text-center text-gray-500">
@@ -337,12 +337,12 @@ const NonPoMyRequests = ({
                       className="hover:bg-green-50/40 transition-colors"
                     >
                       {/* Sr. No. */}
-                      <td className="px-3 py-3 text-center font-mono text-gray-500 font-semibold text-xs whitespace-nowrap">
+                      <td className="px-2.5 py-3 text-center font-mono text-gray-500 font-semibold whitespace-nowrap">
                         {(currentPage - 1) * pageSize + index + 1}
                       </td>
 
                       {/* Claim ID */}
-                      <td className="px-4 py-3 whitespace-nowrap">
+                      <td className="px-3 py-3 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => handleOpenDetail(req.claimId)}
@@ -354,15 +354,15 @@ const NonPoMyRequests = ({
                       </td>
 
                       {/* Claim Date */}
-                      <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
+                      <td className="px-3 py-3 text-gray-600 whitespace-nowrap">
                         {formatDateDMY(req.claimDate)}
                       </td>
 
                       {/* Expense Type */}
-                      <td className="px-4 py-3 text-gray-800 font-medium whitespace-nowrap">
-                        <div>{req.expenseType}</div>
+                      <td className="px-3 py-3 text-gray-800 font-medium max-w-[190px]">
+                        <div className="leading-snug">{req.expenseType}</div>
                         {req.categoryName && (
-                          <div className="text-[11px] text-gray-400 font-normal truncate max-w-[200px]" title={req.categoryName}>
+                          <div className="text-[11px] text-gray-400 font-normal truncate" title={req.categoryName}>
                             {req.categoryName}
                           </div>
                         )}
@@ -374,33 +374,33 @@ const NonPoMyRequests = ({
                       </td>
 
                       {/* Site */}
-                      <td className="px-4 py-3 text-gray-600 max-w-xs truncate" title={req.siteName}>
+                      <td className="px-3 py-3 text-gray-600 max-w-[190px]" title={req.siteName}>
                         <div className="font-medium text-gray-800 truncate">{req.siteName}</div>
                         <div className="text-[11px] text-gray-400 font-mono">{req.costCentre}</div>
                       </td>
 
                       {/* Urgency */}
-                      <td className="px-4 py-3 whitespace-nowrap">
+                      <td className="px-3 py-3 whitespace-nowrap">
                         <NonPoUrgencyBadge urgency={req.urgency} />
                       </td>
 
                       {/* Amount */}
-                      <td className="px-4 py-3 font-bold text-gray-900 whitespace-nowrap">
+                      <td className="px-3 py-3 font-bold text-gray-900 whitespace-nowrap">
                         {formatAmountINR(req.amountRequested)}
                       </td>
 
                       {/* Status */}
-                      <td className="px-4 py-3 whitespace-nowrap">
+                      <td className="px-3 py-3 whitespace-nowrap">
                         <NonPoStatusBadge status={req.workflowStatus} />
                       </td>
 
                       {/* Current Stage */}
-                      <td className="px-4 py-3 text-xs font-semibold text-gray-600 whitespace-nowrap">
+                      <td className="px-3 py-3 text-xs font-semibold text-gray-600">
                         {req.currentStage}
                       </td>
 
                       {/* Actions */}
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <td className="px-3 py-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
                           {req.expenseVoucher && (
                             <button

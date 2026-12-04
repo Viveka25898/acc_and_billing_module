@@ -1,7 +1,7 @@
 /* eslint-disable no-unused-vars */
 import React, { useState, useEffect, useMemo } from 'react'
 import { toast } from 'react-toastify'
-import { useSelector } from 'react-redux'
+import { useSelector, useDispatch } from 'react-redux'
 import { selectAuthContext } from '../../../Auth/authSlice'
 import {
   WORKFLOW_STATUS,
@@ -15,6 +15,24 @@ import {
   approveExpenseRequest,
   rejectExpenseRequest,
 } from '../data/nonPoExpenseMockData'
+import { getNonPoClaimDetail } from '../services/nonPoExpenseService'
+import {
+  fetchNonPoMasterData,
+  fetchNonPoClaimDetail,
+  clearClaimDetail,
+  fetchRegionalHeadInbox,
+  approveRegionalHeadClaimThunk,
+  rejectRegionalHeadClaimThunk,
+  selectNonPoMasterData,
+  selectNonPoClaimDetail,
+  selectNonPoDetailLoading,
+  selectNonPoDetailError,
+  selectNonPoApprovalInbox,
+  selectNonPoInboxLoading,
+  selectNonPoInboxError,
+  selectNonPoApprovingIds,
+  selectNonPoRejecting,
+} from '../../../store/slices/nonPoExpenseSlice'
 import NonPoStatusBadge from './NonPoStatusBadge'
 import NonPoUrgencyBadge from './NonPoUrgencyBadge'
 import NonPoBankPassbookModal from './NonPoBankPassbookModal'
@@ -27,21 +45,37 @@ const NonPoApprovalInbox = ({
   role = 'regional-head',
   roleTitle = 'Regional Head',
 }) => {
+  const dispatch = useDispatch()
   const authContext = useSelector(selectAuthContext)
 
-  // ─── Data State ─────────────────────────────────────────────────────────────
-  const [allRequests, setAllRequests] = useState([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState('pending') // 'pending' | 'all'
+  const isRegionalHeadApi = role === 'regional-head' || role === 'line-manager'
 
-  // Loading indicator map for per-row approve actions
-  const [approvingIds, setApprovingIds] = useState({})
-  const [isRejecting, setIsRejecting] = useState(false)
+  // ─── Redux State (Live API for Regional Head) ───────────────────────────────
+  const masterData = useSelector(selectNonPoMasterData)
+  const apiInbox = useSelector(selectNonPoApprovalInbox)
+  const apiInboxLoading = useSelector(selectNonPoInboxLoading)
+  const apiInboxError = useSelector(selectNonPoInboxError)
+  const apiApprovingIds = useSelector(selectNonPoApprovingIds)
+  const apiRejecting = useSelector(selectNonPoRejecting)
+
+  const apiClaimDetail = useSelector(selectNonPoClaimDetail)
+  const apiDetailLoading = useSelector(selectNonPoDetailLoading)
+  const apiDetailError = useSelector(selectNonPoDetailError)
+
+  // ─── Mock Data State (For roles not yet migrated to API) ────────────────────
+  const [mockRequests, setMockRequests] = useState([])
+  const [mockLoading, setMockLoading] = useState(true)
+  const [mockApprovingIds, setMockApprovingIds] = useState({})
+  const [mockRejecting, setMockRejecting] = useState(false)
+
+  // ─── Shared UI & Tab State ──────────────────────────────────────────────────
+  const [activeTab, setActiveTab] = useState('pending') // 'pending' | 'all'
 
   // Modals state
   const [selectedPassbookClaim, setSelectedPassbookClaim] = useState(null)
   const [selectedRejectClaim, setSelectedRejectClaim] = useState(null)
   const [selectedDetailClaim, setSelectedDetailClaim] = useState(null)
+  const [selectedDetailClaimId, setSelectedDetailClaimId] = useState(null)
 
   // ─── AM 2-Step Voucher Modals State ─────────────────────────────────────────
   const [selectedGstEntryClaim, setSelectedGstEntryClaim] = useState(null)
@@ -50,30 +84,72 @@ const NonPoApprovalInbox = ({
 
   // ─── Filters State ──────────────────────────────────────────────────────────
   const [searchQuery, setSearchQuery] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [urgencyFilter, setUrgencyFilter] = useState('all')
   const [expenseTypeFilter, setExpenseTypeFilter] = useState('all')
   const [sortBy, setSortBy] = useState('newest')
 
-  // ─── Pagination UI State (Managed as pure UI) ───────────────────────────────
+  // ─── Pagination State ───────────────────────────────────────────────────────
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
 
+  // Debounce search query for API calls
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery)
+      setCurrentPage(1)
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [searchQuery])
+
+  // Load Master Data for Expense Type filter dropdown when using live API
+  useEffect(() => {
+    if (isRegionalHeadApi && (!masterData?.expenseTypes || masterData.expenseTypes.length === 0)) {
+      dispatch(fetchNonPoMasterData(authContext?.region))
+    }
+  }, [isRegionalHeadApi, dispatch, authContext?.region, masterData?.expenseTypes])
+
   // ─── Load Requests ──────────────────────────────────────────────────────────
   const loadData = async () => {
-    setIsLoading(true)
+    if (isRegionalHeadApi) {
+      dispatch(
+        fetchRegionalHeadInbox({
+          tab: activeTab,
+          urgency: urgencyFilter,
+          expenseType: expenseTypeFilter,
+          sortBy,
+          search: debouncedSearch,
+          page: currentPage,
+          pageSize,
+        })
+      )
+      return
+    }
+
+    setMockLoading(true)
     try {
       const data = await getPendingApprovalsForRole(role)
-      setAllRequests(data.all || [])
+      setMockRequests(data.all || [])
     } catch (err) {
       toast.error('Failed to load pending approval requests.')
     } finally {
-      setIsLoading(false)
+      setMockLoading(false)
     }
   }
 
   useEffect(() => {
-    loadData()
-  }, [role])
+    if (isRegionalHeadApi) {
+      loadData()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRegionalHeadApi, activeTab, urgencyFilter, expenseTypeFilter, sortBy, debouncedSearch, currentPage, pageSize])
+
+  useEffect(() => {
+    if (!isRegionalHeadApi) {
+      loadData()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role, isRegionalHeadApi])
 
   // ─── Target Status for this Approver Role ───────────────────────────────────
   const rolePendingStatus = useMemo(() => {
@@ -85,13 +161,21 @@ const NonPoApprovalInbox = ({
     return WORKFLOW_STATUS.PENDING_RH
   }, [role])
 
+  // ─── Expense Type Options (Live from Master Data or Config fallback) ────────
+  const expenseTypeOptions = useMemo(() => {
+    if (isRegionalHeadApi && masterData?.expenseTypes?.length > 0) {
+      return masterData.expenseTypes.map((et) => et.name)
+    }
+    return EXPENSE_TYPES
+  }, [isRegionalHeadApi, masterData?.expenseTypes])
+
   // ─── KPI Stats Calculations ─────────────────────────────────────────────────
-  const kpis = useMemo(() => {
-    const pendingList = allRequests.filter((r) => r.workflowStatus === rolePendingStatus)
+  const mockKpis = useMemo(() => {
+    const pendingList = mockRequests.filter((r) => r.workflowStatus === rolePendingStatus)
     const pendingCount = pendingList.length
     const pendingTotalAmount = pendingList.reduce((acc, r) => acc + (Number(r.amountRequested) || 0), 0)
     const criticalCount = pendingList.filter((r) => r.urgency === 'critical').length
-    const totalProcessed = allRequests.filter((r) => r.workflowStatus !== rolePendingStatus).length
+    const totalProcessed = mockRequests.filter((r) => r.workflowStatus !== rolePendingStatus).length
 
     return {
       pendingCount,
@@ -99,18 +183,18 @@ const NonPoApprovalInbox = ({
       criticalCount,
       totalProcessed,
     }
-  }, [allRequests, rolePendingStatus])
+  }, [mockRequests, rolePendingStatus])
 
-  // ─── Filtered and Sorted Requests ───────────────────────────────────────────
-  const filteredRequests = useMemo(() => {
-    return allRequests
+  const kpis = isRegionalHeadApi ? apiInbox.kpis : mockKpis
+
+  // ─── Mock Filtered & Sorted Requests ────────────────────────────────────────
+  const mockFilteredRequests = useMemo(() => {
+    if (isRegionalHeadApi) return []
+    return mockRequests
       .filter((req) => {
-        // Tab Filter
         if (activeTab === 'pending' && req.workflowStatus !== rolePendingStatus) {
           return false
         }
-
-        // Search Query Filter
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase().trim()
           const matchId = req.claimId?.toLowerCase().includes(q)
@@ -123,17 +207,12 @@ const NonPoApprovalInbox = ({
             return false
           }
         }
-
-        // Urgency Filter
         if (urgencyFilter !== 'all' && req.urgency !== urgencyFilter) {
           return false
         }
-
-        // Expense Type Filter
         if (expenseTypeFilter !== 'all' && req.expenseType !== expenseTypeFilter) {
           return false
         }
-
         return true
       })
       .sort((a, b) => {
@@ -143,35 +222,110 @@ const NonPoApprovalInbox = ({
         if (sortBy === 'amountAsc') return (a.amountRequested || 0) - (b.amountRequested || 0)
         return 0
       })
-  }, [allRequests, activeTab, rolePendingStatus, searchQuery, urgencyFilter, expenseTypeFilter, sortBy])
+  }, [isRegionalHeadApi, mockRequests, activeTab, rolePendingStatus, searchQuery, urgencyFilter, expenseTypeFilter, sortBy])
 
-  // ─── Client-side Slice for Pagination UI ────────────────────────────────────
-  const paginatedRequests = useMemo(() => {
+  const mockPaginatedRequests = useMemo(() => {
     const startIndex = (currentPage - 1) * pageSize
-    return filteredRequests.slice(startIndex, startIndex + pageSize)
-  }, [filteredRequests, currentPage, pageSize])
+    return mockFilteredRequests.slice(startIndex, startIndex + pageSize)
+  }, [mockFilteredRequests, currentPage, pageSize])
 
-  const totalPages = Math.max(1, Math.ceil(filteredRequests.length / pageSize))
+  // ─── Unified Display Values ─────────────────────────────────────────────────
+  const isLoading = isRegionalHeadApi ? apiInboxLoading : mockLoading
+  const inboxError = isRegionalHeadApi ? apiInboxError : null
+  const approvingIds = isRegionalHeadApi ? apiApprovingIds : mockApprovingIds
+  const isRejecting = isRegionalHeadApi ? apiRejecting : mockRejecting
+
+  const displayedRequests = isRegionalHeadApi ? apiInbox.requests : mockPaginatedRequests
+  const totalItems = isRegionalHeadApi ? (apiInbox.pagination?.totalItems ?? 0) : mockFilteredRequests.length
+  const totalPages = isRegionalHeadApi
+    ? Math.max(1, apiInbox.pagination?.totalPages || 1)
+    : Math.max(1, Math.ceil(mockFilteredRequests.length / pageSize))
+
+  const totalRegisterCount = isRegionalHeadApi
+    ? (kpis.pendingCount || 0) + (kpis.totalProcessed || 0)
+    : mockRequests.length
+
+  // ─── Open Claim Detail Drawer ───────────────────────────────────────────────
+  const handleOpenDetail = (claim) => {
+    if (!claim?.claimId) return
+    if (isRegionalHeadApi) {
+      setSelectedDetailClaimId(claim.claimId)
+      dispatch(fetchNonPoClaimDetail(claim.claimId))
+    } else {
+      setSelectedDetailClaim(claim)
+    }
+  }
+
+  const handleCloseDetail = () => {
+    if (isRegionalHeadApi) {
+      setSelectedDetailClaimId(null)
+      dispatch(clearClaimDetail())
+    } else {
+      setSelectedDetailClaim(null)
+    }
+  }
+
+  // ─── Open Passbook Modal (Fetch fileUrl if from API list row) ───────────────
+  const handleOpenPassbook = async (claim) => {
+    if (!claim) return
+    setSelectedPassbookClaim(claim)
+
+    if (isRegionalHeadApi && !claim.passbookImage?.fileUrl && claim.claimId) {
+      try {
+        const fullClaim = await getNonPoClaimDetail(claim.claimId)
+        setSelectedPassbookClaim((prev) =>
+          prev?.claimId === fullClaim.claimId ? fullClaim : prev
+        )
+      } catch {
+        // Keep basic bank details visible in modal if detail fetch fails
+      }
+    }
+  }
 
   // ─── Action: Approve Claim ──────────────────────────────────────────────────
   const handleApprove = async (claim) => {
-    // If current role is Account Manager or claim is pending AM approval,
-    // open Modal 1 (GST Entry Modal) which precedes Expense Voucher generation
-    if (role === 'account-manager' || claim.workflowStatus === WORKFLOW_STATUS.PENDING_AM) {
+    if (!isRegionalHeadApi && (role === 'account-manager' || claim.workflowStatus === WORKFLOW_STATUS.PENDING_AM)) {
       setSelectedGstEntryClaim(claim)
       return
     }
 
-    // Standard 1-second approval for prior workflow stages (RH, AVP, VP, AE)
     const cid = claim.claimId
-    setApprovingIds((prev) => ({ ...prev, [cid]: true }))
 
+    if (isRegionalHeadApi) {
+      try {
+        const res = await dispatch(
+          approveRegionalHeadClaimThunk({
+            claimId: cid,
+            comments: `Approved by ${roleTitle}`,
+          })
+        ).unwrap()
+
+        toast.success(
+          <div>
+            <span className="font-bold">Claim {cid} Approved!</span>
+            <p className="text-xs text-gray-600 mt-0.5">
+              {res.message || `Advancing to next stage: ${res.currentStage}`}
+            </p>
+          </div>
+        )
+
+        if (selectedDetailClaimId === cid) {
+          handleCloseDetail()
+        }
+        loadData()
+      } catch (err) {
+        toast.error(typeof err === 'string' ? err : err?.message || 'Failed to approve claim. Please retry.')
+      }
+      return
+    }
+
+    // Mock approval for remaining roles
+    setMockApprovingIds((prev) => ({ ...prev, [cid]: true }))
     try {
-      const approverName = authContext?.name || roleTitle
+      const approverName = authContext?.name || authContext?.empName || roleTitle
       const updated = await approveExpenseRequest(cid, role, approverName, 'Approved by ' + roleTitle)
 
-      // Update state locally
-      setAllRequests((prev) => prev.map((r) => (r.claimId === cid ? updated : r)))
+      setMockRequests((prev) => prev.map((r) => (r.claimId === cid ? updated : r)))
 
       toast.success(
         <div>
@@ -188,7 +342,7 @@ const NonPoApprovalInbox = ({
     } catch (err) {
       toast.error('Failed to approve claim. Please retry.')
     } finally {
-      setApprovingIds((prev) => ({ ...prev, [cid]: false }))
+      setMockApprovingIds((prev) => ({ ...prev, [cid]: false }))
     }
   }
 
@@ -222,7 +376,7 @@ const NonPoApprovalInbox = ({
     setIsPostingVoucher(true)
 
     try {
-      const approverName = authContext?.name || roleTitle || 'Accounts Manager'
+      const approverName = authContext?.name || authContext?.empName || roleTitle || 'Accounts Manager'
       const updated = await approveExpenseRequest(
         cid,
         'account-manager',
@@ -231,8 +385,7 @@ const NonPoApprovalInbox = ({
         voucherPayload
       )
 
-      // Update state locally
-      setAllRequests((prev) => prev.map((r) => (r.claimId === cid ? updated : r)))
+      setMockRequests((prev) => prev.map((r) => (r.claimId === cid ? updated : r)))
 
       toast.success(
         <div>
@@ -267,13 +420,33 @@ const NonPoApprovalInbox = ({
 
   // ─── Action: Reject Claim (via Rejection Modal) ──────────────────────────────
   const handleConfirmReject = async (claimId, reason) => {
-    setIsRejecting(true)
+    if (isRegionalHeadApi) {
+      try {
+        const res = await dispatch(
+          rejectRegionalHeadClaimThunk({
+            claimId,
+            rejectionReason: reason,
+          })
+        ).unwrap()
+
+        toast.info(res.message || `Claim ${claimId} has been rejected.`)
+        setSelectedRejectClaim(null)
+        if (selectedDetailClaimId === claimId) {
+          handleCloseDetail()
+        }
+        loadData()
+      } catch (err) {
+        toast.error(typeof err === 'string' ? err : err?.message || 'Failed to reject claim. Please retry.')
+      }
+      return
+    }
+
+    setMockRejecting(true)
     try {
-      const approverName = authContext?.name || roleTitle
+      const approverName = authContext?.name || authContext?.empName || roleTitle
       const updated = await rejectExpenseRequest(claimId, role, approverName, reason)
 
-      // Update state locally
-      setAllRequests((prev) => prev.map((r) => (r.claimId === claimId ? updated : r)))
+      setMockRequests((prev) => prev.map((r) => (r.claimId === claimId ? updated : r)))
 
       toast.info(`Claim ${claimId} has been rejected.`)
       setSelectedRejectClaim(null)
@@ -283,27 +456,35 @@ const NonPoApprovalInbox = ({
     } catch (err) {
       toast.error('Failed to reject claim. Please retry.')
     } finally {
-      setIsRejecting(false)
+      setMockRejecting(false)
     }
   }
 
   const handleClearFilters = () => {
     setSearchQuery('')
+    setDebouncedSearch('')
     setUrgencyFilter('all')
     setExpenseTypeFilter('all')
     setSortBy('newest')
     setCurrentPage(1)
   }
 
+  const activeDetailClaim = isRegionalHeadApi ? apiClaimDetail : selectedDetailClaim
+  const isDetailOpen = isRegionalHeadApi ? Boolean(selectedDetailClaimId) : Boolean(selectedDetailClaim)
+  const canActionDetail = Boolean(
+    activeDetailClaim &&
+      (activeDetailClaim.actionable ?? activeDetailClaim.workflowStatus === rolePendingStatus)
+  )
+
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-3 sm:p-6 max-w-7xl mx-auto space-y-5 sm:space-y-6">
 
       {/* ── Page Header Strip ──────────────────────────────────────────────── */}
-      <div className="bg-gradient-to-r from-green-700 via-green-600 to-emerald-600 rounded-2xl p-6 text-white shadow-lg flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-gradient-to-r from-green-700 via-green-600 to-emerald-600 rounded-2xl p-4 sm:p-6 text-white shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-2xl">⚡</span>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            <span className="text-xl sm:text-2xl">⚡</span>
+            <h1 className="text-lg sm:text-2xl font-bold tracking-tight">
               Non-PO Expense Approvals
             </h1>
             <span className="bg-white/20 text-white text-xs font-semibold px-2.5 py-0.5 rounded-full backdrop-blur-xs border border-white/30">
@@ -316,7 +497,7 @@ const NonPoApprovalInbox = ({
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex bg-green-800/60 p-1 rounded-xl border border-green-500/30">
+        <div className="flex flex-wrap bg-green-800/60 p-1 rounded-xl border border-green-500/30 self-start lg:self-auto">
           <button
             type="button"
             onClick={() => {
@@ -361,11 +542,31 @@ const NonPoApprovalInbox = ({
                   : 'bg-green-700 text-white'
               }`}
             >
-              {allRequests.length}
+              {totalRegisterCount}
             </span>
           </button>
         </div>
       </div>
+
+      {/* ── API Error Banner ───────────────────────────────────────────────── */}
+      {inboxError && (
+        <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-red-800 shadow-xs">
+          <div className="flex items-start gap-3">
+            <span className="text-xl">⚠️</span>
+            <div>
+              <p className="font-bold text-sm">Unable to load approval inbox</p>
+              <p className="text-xs text-red-600 mt-0.5">{inboxError}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={loadData}
+            className="self-start sm:self-auto px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl transition cursor-pointer whitespace-nowrap"
+          >
+            ↻ Retry
+          </button>
+        </div>
+      )}
 
       {/* ── KPI Summary Cards ──────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -408,7 +609,7 @@ const NonPoApprovalInbox = ({
             <span className="text-blue-600 font-bold">📊</span>
           </div>
           <div className="text-2xl sm:text-3xl font-extrabold text-gray-800">
-            {allRequests.length}
+            {totalRegisterCount}
           </div>
           <div className="text-[11px] text-gray-400 mt-1">Cumulative role archive</div>
         </div>
@@ -422,10 +623,7 @@ const NonPoApprovalInbox = ({
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value)
-                setCurrentPage(1)
-              }}
+              onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search Claim ID, site, employee, payee..."
               className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 bg-gray-50/50"
             />
@@ -464,7 +662,7 @@ const NonPoApprovalInbox = ({
               className="w-full py-2 px-3 text-xs sm:text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 bg-white cursor-pointer"
             >
               <option value="all">All Expense Types</option>
-              {EXPENSE_TYPES.map((t) => (
+              {expenseTypeOptions.map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>
@@ -476,16 +674,20 @@ const NonPoApprovalInbox = ({
           <div className="flex items-center gap-2">
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
+              onChange={(e) => {
+                setSortBy(e.target.value)
+                setCurrentPage(1)
+              }}
               className="flex-1 py-2 px-3 text-xs sm:text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 bg-white cursor-pointer"
             >
               <option value="newest">Sort: Newest First</option>
               <option value="oldest">Sort: Oldest First</option>
               <option value="amountDesc">Sort: Highest Amount</option>
               <option value="amountAsc">Sort: Lowest Amount</option>
+              {isRegionalHeadApi && <option value="urgency">Sort: Urgency</option>}
             </select>
 
-            {(searchQuery || urgencyFilter !== 'all' || expenseTypeFilter !== 'all') && (
+            {(searchQuery || urgencyFilter !== 'all' || expenseTypeFilter !== 'all' || sortBy !== 'newest') && (
               <button
                 type="button"
                 onClick={handleClearFilters}
@@ -501,7 +703,6 @@ const NonPoApprovalInbox = ({
 
       {/* ── Table Container (Contained Horizontal Scrollbar inside Table, not page) ── */}
       <div className="bg-white border border-gray-200 rounded-2xl shadow-xs overflow-hidden">
-        {/* Table scroll container - Normal browser scrollbar */}
         <div className="overflow-x-auto w-full">
           <table className="w-full text-left border-collapse text-xs sm:text-sm min-w-[1100px]">
             <thead>
@@ -528,7 +729,7 @@ const NonPoApprovalInbox = ({
                     </div>
                   </td>
                 </tr>
-              ) : paginatedRequests.length === 0 ? (
+              ) : displayedRequests.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-gray-500">
                     <div className="flex flex-col items-center justify-center gap-1.5">
@@ -547,8 +748,11 @@ const NonPoApprovalInbox = ({
                   </td>
                 </tr>
               ) : (
-                paginatedRequests.map((claim, index) => {
-                  const isActionable = claim.workflowStatus === rolePendingStatus
+                displayedRequests.map((claim, index) => {
+                  const isActionable =
+                    typeof claim.actionable === 'boolean'
+                      ? claim.actionable
+                      : claim.workflowStatus === rolePendingStatus
                   const isApproving = approvingIds[claim.claimId] || false
 
                   return (
@@ -565,7 +769,7 @@ const NonPoApprovalInbox = ({
                       <td className="py-3.5 px-4">
                         <button
                           type="button"
-                          onClick={() => setSelectedDetailClaim(claim)}
+                          onClick={() => handleOpenDetail(claim)}
                           className="font-mono font-bold text-green-700 hover:text-green-900 hover:underline block text-left cursor-pointer"
                           title="Click to view full claim details"
                         >
@@ -625,10 +829,9 @@ const NonPoApprovalInbox = ({
                         <div className="text-[11px] text-gray-500 font-mono">
                           {claim.bankAccountNo ? `A/C •••• ${claim.bankAccountNo.slice(-4)}` : '—'}
                         </div>
-                        {/* Eye Icon for Bank Passbook Modal */}
                         <button
                           type="button"
-                          onClick={() => setSelectedPassbookClaim(claim)}
+                          onClick={() => handleOpenPassbook(claim)}
                           className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-md transition shadow-2xs cursor-pointer"
                           title="View Bank Passbook / Cancelled Cheque proof"
                         >
@@ -641,11 +844,10 @@ const NonPoApprovalInbox = ({
                         <NonPoStatusBadge status={claim.workflowStatus} />
                       </td>
 
-                      {/* 8. Action Buttons (Approve & Reject with 1-sec loader) */}
+                      {/* 8. Action Buttons */}
                       <td className="py-3.5 px-4 text-center">
                         {isActionable ? (
                           <div className="flex items-center justify-center gap-1.5">
-                            {/* Approve Button */}
                             <button
                               type="button"
                               onClick={() => handleApprove(claim)}
@@ -665,7 +867,6 @@ const NonPoApprovalInbox = ({
                               )}
                             </button>
 
-                            {/* Reject Button */}
                             <button
                               type="button"
                               onClick={() => setSelectedRejectClaim(claim)}
@@ -676,10 +877,9 @@ const NonPoApprovalInbox = ({
                               <span>✕</span> Reject
                             </button>
 
-                            {/* Details Button */}
                             <button
                               type="button"
-                              onClick={() => setSelectedDetailClaim(claim)}
+                              onClick={() => handleOpenDetail(claim)}
                               className="p-1.5 text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition cursor-pointer"
                               title="View full claim details"
                             >
@@ -700,7 +900,7 @@ const NonPoApprovalInbox = ({
                             )}
                             <button
                               type="button"
-                              onClick={() => setSelectedDetailClaim(claim)}
+                              onClick={() => handleOpenDetail(claim)}
                               className="px-3 py-1 text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition cursor-pointer"
                             >
                               View Details
@@ -716,24 +916,22 @@ const NonPoApprovalInbox = ({
           </table>
         </div>
 
-        {/* ── Pagination UI (Pure UI ready for backend integration) ─────────── */}
+        {/* ── Pagination UI ──────────────────────────────────────────────────── */}
         <div className="bg-gray-50/90 border-t border-gray-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
-          {/* Entries summary */}
           <div className="text-gray-500">
             Showing{' '}
             <span className="font-semibold text-gray-700">
-              {filteredRequests.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}
+              {totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1}
             </span>{' '}
             to{' '}
             <span className="font-semibold text-gray-700">
-              {Math.min(currentPage * pageSize, filteredRequests.length)}
+              {Math.min(currentPage * pageSize, totalItems)}
             </span>{' '}
-            of <span className="font-semibold text-gray-700">{filteredRequests.length}</span>{' '}
+            of <span className="font-semibold text-gray-700">{totalItems}</span>{' '}
             entries
           </div>
 
-          {/* Rows per page selector & Navigation buttons */}
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-1.5 text-xs text-gray-600">
               <span>Rows:</span>
               <select
@@ -754,8 +952,8 @@ const NonPoApprovalInbox = ({
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => setCurrentPage(1)}
                 disabled={currentPage === 1}
+                onClick={() => setCurrentPage(1)}
                 className="px-2.5 py-1 border border-gray-300 rounded-lg hover:bg-gray-100 disabled:opacity-40 transition font-mono text-xs cursor-pointer disabled:cursor-not-allowed"
                 title="First Page"
               >
@@ -763,8 +961,8 @@ const NonPoApprovalInbox = ({
               </button>
               <button
                 type="button"
-                onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
                 disabled={currentPage === 1}
+                onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
                 className="px-2.5 py-1 border border-gray-300 rounded-lg hover:bg-gray-100 disabled:opacity-40 transition text-xs font-medium cursor-pointer disabled:cursor-not-allowed"
               >
                 Prev
@@ -776,16 +974,16 @@ const NonPoApprovalInbox = ({
 
               <button
                 type="button"
+                disabled={currentPage >= totalPages}
                 onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-                disabled={currentPage === totalPages}
                 className="px-2.5 py-1 border border-gray-300 rounded-lg hover:bg-gray-100 disabled:opacity-40 transition text-xs font-medium cursor-pointer disabled:cursor-not-allowed"
               >
                 Next
               </button>
               <button
                 type="button"
+                disabled={currentPage >= totalPages}
                 onClick={() => setCurrentPage(totalPages)}
-                disabled={currentPage === totalPages}
                 className="px-2.5 py-1 border border-gray-300 rounded-lg hover:bg-gray-100 disabled:opacity-40 transition font-mono text-xs cursor-pointer disabled:cursor-not-allowed"
                 title="Last Page"
               >
@@ -798,7 +996,7 @@ const NonPoApprovalInbox = ({
 
       {/* ── MODALS ─────────────────────────────────────────────────────────── */}
 
-      {/* 1. Bank Passbook Image Modal (Eye icon trigger) */}
+      {/* 1. Bank Passbook Image Modal */}
       <NonPoBankPassbookModal
         isOpen={Boolean(selectedPassbookClaim)}
         claim={selectedPassbookClaim}
@@ -816,21 +1014,24 @@ const NonPoApprovalInbox = ({
 
       {/* 3. Claim Full Details Drawer / Modal */}
       <NonPoClaimDetailDrawer
-        isOpen={Boolean(selectedDetailClaim)}
-        claim={selectedDetailClaim}
-        canAction={selectedDetailClaim?.workflowStatus === rolePendingStatus}
-        isApproving={selectedDetailClaim ? approvingIds[selectedDetailClaim.claimId] : false}
-        onClose={() => setSelectedDetailClaim(null)}
+        isOpen={isDetailOpen}
+        claim={activeDetailClaim}
+        isLoading={isRegionalHeadApi ? apiDetailLoading : false}
+        error={isRegionalHeadApi ? apiDetailError : null}
+        onRetry={() => selectedDetailClaimId && dispatch(fetchNonPoClaimDetail(selectedDetailClaimId))}
+        canAction={canActionDetail}
+        isApproving={activeDetailClaim ? approvingIds[activeDetailClaim.claimId] : false}
+        onClose={handleCloseDetail}
         onApprove={(claim) => handleApprove(claim)}
         onReject={(claim) => {
-          setSelectedDetailClaim(null)
+          handleCloseDetail()
           setSelectedRejectClaim(claim)
         }}
-        onOpenPassbook={(claim) => setSelectedPassbookClaim(claim)}
+        onOpenPassbook={(claim) => handleOpenPassbook(claim)}
         onViewVoucher={(claim) => handleViewVoucher(claim)}
       />
 
-      {/* 4. AM Step 1: GST Entry Modal (Direct total GST input, Intra/Inter selector, Bill Preview) */}
+      {/* 4. AM Step 1: GST Entry Modal */}
       <NonPoGstEntryModal
         isOpen={Boolean(selectedGstEntryClaim)}
         claim={selectedGstEntryClaim}
@@ -838,7 +1039,7 @@ const NonPoApprovalInbox = ({
         onGenerateVoucher={handleGenerateVoucher}
       />
 
-      {/* 5. AM Step 2: Formal Expense Voucher Modal (ERP style, X2003001/L2001003 GLs, Debit/Credit balanced) */}
+      {/* 5. AM Step 2: Formal Expense Voucher Modal */}
       <NonPoExpenseVoucherModal
         isOpen={Boolean(selectedVoucherData)}
         voucherData={selectedVoucherData}

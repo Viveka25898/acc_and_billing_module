@@ -21,19 +21,19 @@ const EmployeeDashboardLayout = () => {
       }
     }, []);
   return (
-    <div className="flex h-screen">
+    <div className="flex h-screen overflow-hidden">
       {/* Sidebar (Fixed Left & Always on Top) */}
       <div className="w-48 flex-shrink-0">
         <EmployeeSidebar />
       </div>
 
       {/* Main Content Wrapper */}
-      <div className="flex flex-col flex-1">
+      <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         {/* Navbar (Below Sidebar, but Fixed at Top) */}
         <EmployeeNavbar />
 
         {/* Page Content Area */}
-        <div className="p-6 bg-gray-100 flex-1 overflow-auto">
+        <div className="p-4 sm:p-6 bg-gray-100 flex-1 overflow-y-auto overflow-x-hidden">
           <Outlet/>
         </div>
       </div>
