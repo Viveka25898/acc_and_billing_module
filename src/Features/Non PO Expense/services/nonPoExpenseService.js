@@ -320,6 +320,12 @@ const APPROVAL_ROLE_ENDPOINTS = {
     reject: 'vp-reject',
     label: 'VP Operations',
   },
+  ae: {
+    inbox: '/ae-inbox',
+    approve: 'ae-approve',
+    reject: 'ae-reject',
+    label: 'Account Executive',
+  },
 }
 
 export const isApprovalRoleApiSupported = (role) => Boolean(APPROVAL_ROLE_ENDPOINTS[role])
