@@ -15,14 +15,14 @@ import {
   approveExpenseRequest,
   rejectExpenseRequest,
 } from '../data/nonPoExpenseMockData'
-import { getNonPoClaimDetail } from '../services/nonPoExpenseService'
+import { getNonPoClaimDetail, isApprovalRoleApiSupported } from '../services/nonPoExpenseService'
 import {
   fetchNonPoMasterData,
   fetchNonPoClaimDetail,
   clearClaimDetail,
-  fetchRegionalHeadInbox,
-  approveRegionalHeadClaimThunk,
-  rejectRegionalHeadClaimThunk,
+  fetchRoleApprovalInbox,
+  approveRoleClaimThunk,
+  rejectRoleClaimThunk,
   selectNonPoMasterData,
   selectNonPoClaimDetail,
   selectNonPoDetailLoading,
@@ -48,7 +48,7 @@ const NonPoApprovalInbox = ({
   const dispatch = useDispatch()
   const authContext = useSelector(selectAuthContext)
 
-  const isRegionalHeadApi = role === 'regional-head' || role === 'line-manager'
+  const isApiBackedRole = isApprovalRoleApiSupported(role)
 
   // ─── Redux State (Live API for Regional Head) ───────────────────────────────
   const masterData = useSelector(selectNonPoMasterData)
@@ -104,24 +104,27 @@ const NonPoApprovalInbox = ({
 
   // Load Master Data for Expense Type filter dropdown when using live API
   useEffect(() => {
-    if (isRegionalHeadApi && (!masterData?.expenseTypes || masterData.expenseTypes.length === 0)) {
-      dispatch(fetchNonPoMasterData(authContext?.region))
-    }
-  }, [isRegionalHeadApi, dispatch, authContext?.region, masterData?.expenseTypes])
+      if (isApiBackedRole && (!masterData?.expenseTypes || masterData.expenseTypes.length === 0)) {
+        dispatch(fetchNonPoMasterData(authContext?.region))
+      }
+}, [isApiBackedRole, dispatch, authContext?.region, masterData?.expenseTypes])
 
-  // ─── Load Requests ──────────────────────────────────────────────────────────
-  const loadData = async () => {
-    if (isRegionalHeadApi) {
+// ─── Load Requests ──────────────────────────────────────────────────────────
+const loadData = async () => {
+    if (isApiBackedRole) {
       dispatch(
-        fetchRegionalHeadInbox({
-          tab: activeTab,
-          urgency: urgencyFilter,
-          expenseType: expenseTypeFilter,
-          sortBy,
-          search: debouncedSearch,
-          page: currentPage,
-          pageSize,
-        })
+          fetchRoleApprovalInbox({
+            role,
+            params: {
+              tab: activeTab,
+              urgency: urgencyFilter,
+              expenseType: expenseTypeFilter,
+              sortBy,
+              search: debouncedSearch,
+              page: currentPage,
+              pageSize,
+            },
+          })
       )
       return
     }
@@ -138,117 +141,117 @@ const NonPoApprovalInbox = ({
   }
 
   useEffect(() => {
-    if (isRegionalHeadApi) {
-      loadData()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRegionalHeadApi, activeTab, urgencyFilter, expenseTypeFilter, sortBy, debouncedSearch, currentPage, pageSize])
+      if (isApiBackedRole) {
+        loadData()
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [role, isApiBackedRole, activeTab, urgencyFilter, expenseTypeFilter, sortBy, debouncedSearch, currentPage, pageSize])
 
   useEffect(() => {
-    if (!isRegionalHeadApi) {
-      loadData()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [role, isRegionalHeadApi])
+      if (!isApiBackedRole) {
+        loadData()
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role, isApiBackedRole])
 
-  // ─── Target Status for this Approver Role ───────────────────────────────────
-  const rolePendingStatus = useMemo(() => {
-    if (role === 'regional-head' || role === 'line-manager') return WORKFLOW_STATUS.PENDING_RH
-    if (role === 'avp-operations') return WORKFLOW_STATUS.PENDING_AVP
-    if (role === 'vp-operations') return WORKFLOW_STATUS.PENDING_VP
-    if (role === 'ae') return WORKFLOW_STATUS.PENDING_AE
-    if (role === 'account-manager') return WORKFLOW_STATUS.PENDING_AM
-    return WORKFLOW_STATUS.PENDING_RH
-  }, [role])
+// ─── Target Status for this Approver Role ───────────────────────────────────
+const rolePendingStatus = useMemo(() => {
+  if (role === 'regional-head' || role === 'line-manager') return WORKFLOW_STATUS.PENDING_RH
+  if (role === 'avp-operations') return WORKFLOW_STATUS.PENDING_AVP
+  if (role === 'vp-operations') return WORKFLOW_STATUS.PENDING_VP
+  if (role === 'ae') return WORKFLOW_STATUS.PENDING_AE
+  if (role === 'account-manager') return WORKFLOW_STATUS.PENDING_AM
+  return WORKFLOW_STATUS.PENDING_RH
+}, [role])
 
-  // ─── Expense Type Options (Live from Master Data or Config fallback) ────────
-  const expenseTypeOptions = useMemo(() => {
-    if (isRegionalHeadApi && masterData?.expenseTypes?.length > 0) {
+// ─── Expense Type Options (Live from Master Data or Config fallback) ────────
+const expenseTypeOptions = useMemo(() => {
+    if (isApiBackedRole && masterData?.expenseTypes?.length > 0) {
       return masterData.expenseTypes.map((et) => et.name)
     }
     return EXPENSE_TYPES
-  }, [isRegionalHeadApi, masterData?.expenseTypes])
+  }, [isApiBackedRole, masterData?.expenseTypes])
 
-  // ─── KPI Stats Calculations ─────────────────────────────────────────────────
-  const mockKpis = useMemo(() => {
-    const pendingList = mockRequests.filter((r) => r.workflowStatus === rolePendingStatus)
-    const pendingCount = pendingList.length
-    const pendingTotalAmount = pendingList.reduce((acc, r) => acc + (Number(r.amountRequested) || 0), 0)
-    const criticalCount = pendingList.filter((r) => r.urgency === 'critical').length
-    const totalProcessed = mockRequests.filter((r) => r.workflowStatus !== rolePendingStatus).length
+// ─── KPI Stats Calculations ─────────────────────────────────────────────────
+const mockKpis = useMemo(() => {
+  const pendingList = mockRequests.filter((r) => r.workflowStatus === rolePendingStatus)
+  const pendingCount = pendingList.length
+  const pendingTotalAmount = pendingList.reduce((acc, r) => acc + (Number(r.amountRequested) || 0), 0)
+  const criticalCount = pendingList.filter((r) => r.urgency === 'critical').length
+  const totalProcessed = mockRequests.filter((r) => r.workflowStatus !== rolePendingStatus).length
 
-    return {
-      pendingCount,
-      pendingTotalAmount,
-      criticalCount,
-      totalProcessed,
-    }
-  }, [mockRequests, rolePendingStatus])
+  return {
+    pendingCount,
+    pendingTotalAmount,
+    criticalCount,
+    totalProcessed,
+  }
+}, [mockRequests, rolePendingStatus])
 
-  const kpis = isRegionalHeadApi ? apiInbox.kpis : mockKpis
+const kpis = isApiBackedRole ? apiInbox.kpis : mockKpis
 
-  // ─── Mock Filtered & Sorted Requests ────────────────────────────────────────
-  const mockFilteredRequests = useMemo(() => {
-    if (isRegionalHeadApi) return []
-    return mockRequests
-      .filter((req) => {
-        if (activeTab === 'pending' && req.workflowStatus !== rolePendingStatus) {
+// ─── Mock Filtered & Sorted Requests ────────────────────────────────────────
+const mockFilteredRequests = useMemo(() => {
+  if (isApiBackedRole) return []
+  return mockRequests
+    .filter((req) => {
+      if (activeTab === 'pending' && req.workflowStatus !== rolePendingStatus) {
+        return false
+      }
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim()
+        const matchId = req.claimId?.toLowerCase().includes(q)
+        const matchEmp = req.employeeName?.toLowerCase().includes(q)
+        const matchCode = req.employeeCode?.toLowerCase().includes(q)
+        const matchSite = req.siteName?.toLowerCase().includes(q)
+        const matchPayee = req.accountHolderName?.toLowerCase().includes(q)
+        const matchAmt = String(req.amountRequested || '').includes(q)
+        if (!matchId && !matchEmp && !matchCode && !matchSite && !matchPayee && !matchAmt) {
           return false
         }
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase().trim()
-          const matchId = req.claimId?.toLowerCase().includes(q)
-          const matchEmp = req.employeeName?.toLowerCase().includes(q)
-          const matchCode = req.employeeCode?.toLowerCase().includes(q)
-          const matchSite = req.siteName?.toLowerCase().includes(q)
-          const matchPayee = req.accountHolderName?.toLowerCase().includes(q)
-          const matchAmt = String(req.amountRequested || '').includes(q)
-          if (!matchId && !matchEmp && !matchCode && !matchSite && !matchPayee && !matchAmt) {
-            return false
-          }
-        }
-        if (urgencyFilter !== 'all' && req.urgency !== urgencyFilter) {
-          return false
-        }
-        if (expenseTypeFilter !== 'all' && req.expenseType !== expenseTypeFilter) {
-          return false
-        }
-        return true
-      })
-      .sort((a, b) => {
-        if (sortBy === 'newest') return new Date(b.claimDate || 0) - new Date(a.claimDate || 0)
-        if (sortBy === 'oldest') return new Date(a.claimDate || 0) - new Date(b.claimDate || 0)
-        if (sortBy === 'amountDesc') return (b.amountRequested || 0) - (a.amountRequested || 0)
-        if (sortBy === 'amountAsc') return (a.amountRequested || 0) - (b.amountRequested || 0)
-        return 0
-      })
-  }, [isRegionalHeadApi, mockRequests, activeTab, rolePendingStatus, searchQuery, urgencyFilter, expenseTypeFilter, sortBy])
+      }
+      if (urgencyFilter !== 'all' && req.urgency !== urgencyFilter) {
+        return false
+      }
+      if (expenseTypeFilter !== 'all' && req.expenseType !== expenseTypeFilter) {
+        return false
+      }
+      return true
+    })
+    .sort((a, b) => {
+      if (sortBy === 'newest') return new Date(b.claimDate || 0) - new Date(a.claimDate || 0)
+      if (sortBy === 'oldest') return new Date(a.claimDate || 0) - new Date(b.claimDate || 0)
+      if (sortBy === 'amountDesc') return (b.amountRequested || 0) - (a.amountRequested || 0)
+      if (sortBy === 'amountAsc') return (a.amountRequested || 0) - (b.amountRequested || 0)
+      return 0
+    })
+  }, [isApiBackedRole, mockRequests, activeTab, rolePendingStatus, searchQuery, urgencyFilter, expenseTypeFilter, sortBy])
 
-  const mockPaginatedRequests = useMemo(() => {
-    const startIndex = (currentPage - 1) * pageSize
-    return mockFilteredRequests.slice(startIndex, startIndex + pageSize)
-  }, [mockFilteredRequests, currentPage, pageSize])
+const mockPaginatedRequests = useMemo(() => {
+  const startIndex = (currentPage - 1) * pageSize
+  return mockFilteredRequests.slice(startIndex, startIndex + pageSize)
+}, [mockFilteredRequests, currentPage, pageSize])
 
-  // ─── Unified Display Values ─────────────────────────────────────────────────
-  const isLoading = isRegionalHeadApi ? apiInboxLoading : mockLoading
-  const inboxError = isRegionalHeadApi ? apiInboxError : null
-  const approvingIds = isRegionalHeadApi ? apiApprovingIds : mockApprovingIds
-  const isRejecting = isRegionalHeadApi ? apiRejecting : mockRejecting
+// ─── Unified Display Values ─────────────────────────────────────────────────
+const isLoading = isApiBackedRole ? apiInboxLoading : mockLoading
+const inboxError = isApiBackedRole ? apiInboxError : null
+const approvingIds = isApiBackedRole ? apiApprovingIds : mockApprovingIds
+const isRejecting = isApiBackedRole ? apiRejecting : mockRejecting
 
-  const displayedRequests = isRegionalHeadApi ? apiInbox.requests : mockPaginatedRequests
-  const totalItems = isRegionalHeadApi ? (apiInbox.pagination?.totalItems ?? 0) : mockFilteredRequests.length
-  const totalPages = isRegionalHeadApi
-    ? Math.max(1, apiInbox.pagination?.totalPages || 1)
-    : Math.max(1, Math.ceil(mockFilteredRequests.length / pageSize))
+const displayedRequests = isApiBackedRole ? apiInbox.requests : mockPaginatedRequests
+const totalItems = isApiBackedRole ? (apiInbox.pagination?.totalItems ?? 0) : mockFilteredRequests.length
+const totalPages = isApiBackedRole
+  ? Math.max(1, apiInbox.pagination?.totalPages || 1)
+  : Math.max(1, Math.ceil(mockFilteredRequests.length / pageSize))
 
-  const totalRegisterCount = isRegionalHeadApi
-    ? (kpis.pendingCount || 0) + (kpis.totalProcessed || 0)
-    : mockRequests.length
+const totalRegisterCount = isApiBackedRole
+  ? (kpis.pendingCount || 0) + (kpis.totalProcessed || 0)
+  : mockRequests.length
 
-  // ─── Open Claim Detail Drawer ───────────────────────────────────────────────
-  const handleOpenDetail = (claim) => {
-    if (!claim?.claimId) return
-    if (isRegionalHeadApi) {
+// ─── Open Claim Detail Drawer ───────────────────────────────────────────────
+const handleOpenDetail = (claim) => {
+  if (!claim?.claimId) return
+    if (isApiBackedRole) {
       setSelectedDetailClaimId(claim.claimId)
       dispatch(fetchNonPoClaimDetail(claim.claimId))
     } else {
@@ -257,46 +260,47 @@ const NonPoApprovalInbox = ({
   }
 
   const handleCloseDetail = () => {
-    if (isRegionalHeadApi) {
-      setSelectedDetailClaimId(null)
-      dispatch(clearClaimDetail())
-    } else {
-      setSelectedDetailClaim(null)
-    }
-  }
-
-  // ─── Open Passbook Modal (Fetch fileUrl if from API list row) ───────────────
-  const handleOpenPassbook = async (claim) => {
-    if (!claim) return
-    setSelectedPassbookClaim(claim)
-
-    if (isRegionalHeadApi && !claim.passbookImage?.fileUrl && claim.claimId) {
-      try {
-        const fullClaim = await getNonPoClaimDetail(claim.claimId)
-        setSelectedPassbookClaim((prev) =>
-          prev?.claimId === fullClaim.claimId ? fullClaim : prev
-        )
-      } catch {
-        // Keep basic bank details visible in modal if detail fetch fails
+      if (isApiBackedRole) {
+        setSelectedDetailClaimId(null)
+        dispatch(clearClaimDetail())
+      } else {
+        setSelectedDetailClaim(null)
       }
     }
-  }
 
-  // ─── Action: Approve Claim ──────────────────────────────────────────────────
-  const handleApprove = async (claim) => {
-    if (!isRegionalHeadApi && (role === 'account-manager' || claim.workflowStatus === WORKFLOW_STATUS.PENDING_AM)) {
-      setSelectedGstEntryClaim(claim)
-      return
-    }
+    // ─── Open Passbook Modal (Fetch fileUrl if from API list row) ───────────────
+    const handleOpenPassbook = async (claim) => {
+      if (!claim) return
+      setSelectedPassbookClaim(claim)
 
-    const cid = claim.claimId
+        if (isApiBackedRole && !claim.passbookImage?.fileUrl && claim.claimId) {
+          try {
+            const fullClaim = await getNonPoClaimDetail(claim.claimId)
+            setSelectedPassbookClaim((prev) =>
+              prev?.claimId === fullClaim.claimId ? fullClaim : prev
+            )
+          } catch {
+            // Keep basic bank details visible in modal if detail fetch fails
+          }
+        }
+      }
 
-    if (isRegionalHeadApi) {
-      try {
-        const res = await dispatch(
-          approveRegionalHeadClaimThunk({
-            claimId: cid,
-            comments: `Approved by ${roleTitle}`,
+      // ─── Action: Approve Claim ──────────────────────────────────────────────────
+      const handleApprove = async (claim) => {
+          if (!isApiBackedRole && (role === 'account-manager' || claim.workflowStatus === WORKFLOW_STATUS.PENDING_AM)) {
+            setSelectedGstEntryClaim(claim)
+            return
+          }
+
+          const cid = claim.claimId
+
+            if (isApiBackedRole) {
+              try {
+                const res = await dispatch(
+                    approveRoleClaimThunk({
+                      role,
+                      claimId: cid,
+                      comments: `Approved by ${roleTitle}`,
           })
         ).unwrap()
 
@@ -304,7 +308,7 @@ const NonPoApprovalInbox = ({
           <div>
             <span className="font-bold">Claim {cid} Approved!</span>
             <p className="text-xs text-gray-600 mt-0.5">
-              {res.message || `Advancing to next stage: ${res.currentStage}`}
+              {res.message || `Advancing to next stage: ${ res.currentStage }`}
             </p>
           </div>
         )
@@ -349,7 +353,7 @@ const NonPoApprovalInbox = ({
   // ─── Action: AM Voucher Step 1 -> Step 2 (Open Expense Voucher Modal) ────────
   const handleGenerateVoucher = (gstData) => {
     const rawNum = String(gstData.claim?.claimId || '').replace(/\D/g, '').slice(-4) || '0001'
-    const generatedVoucherNo = `EV-${new Date().getFullYear()}-${rawNum}`
+    const generatedVoucherNo = `EV - ${ new Date().getFullYear() } - ${ rawNum }`
     const todayStr = new Date().toISOString().slice(0, 10)
 
     setSelectedGstEntryClaim(null)
@@ -420,16 +424,17 @@ const NonPoApprovalInbox = ({
 
   // ─── Action: Reject Claim (via Rejection Modal) ──────────────────────────────
   const handleConfirmReject = async (claimId, reason) => {
-    if (isRegionalHeadApi) {
+    if (isApiBackedRole) {
       try {
         const res = await dispatch(
-          rejectRegionalHeadClaimThunk({
+          rejectRoleClaimThunk({
+            role,
             claimId,
             rejectionReason: reason,
           })
         ).unwrap()
 
-        toast.info(res.message || `Claim ${claimId} has been rejected.`)
+        toast.info(res.message || `Claim ${ claimId } has been rejected.`)
         setSelectedRejectClaim(null)
         if (selectedDetailClaimId === claimId) {
           handleCloseDetail()
@@ -448,7 +453,7 @@ const NonPoApprovalInbox = ({
 
       setMockRequests((prev) => prev.map((r) => (r.claimId === claimId ? updated : r)))
 
-      toast.info(`Claim ${claimId} has been rejected.`)
+      toast.info(`Claim ${ claimId } has been rejected.`)
       setSelectedRejectClaim(null)
       if (selectedDetailClaim?.claimId === claimId) {
         setSelectedDetailClaim(null)
@@ -469,8 +474,8 @@ const NonPoApprovalInbox = ({
     setCurrentPage(1)
   }
 
-  const activeDetailClaim = isRegionalHeadApi ? apiClaimDetail : selectedDetailClaim
-  const isDetailOpen = isRegionalHeadApi ? Boolean(selectedDetailClaimId) : Boolean(selectedDetailClaim)
+  const activeDetailClaim = isApiBackedRole ? apiClaimDetail : selectedDetailClaim
+  const isDetailOpen = isApiBackedRole ? Boolean(selectedDetailClaimId) : Boolean(selectedDetailClaim)
   const canActionDetail = Boolean(
     activeDetailClaim &&
       (activeDetailClaim.actionable ?? activeDetailClaim.workflowStatus === rolePendingStatus)
@@ -497,7 +502,7 @@ const NonPoApprovalInbox = ({
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex flex-wrap bg-green-800/60 p-1 rounded-xl border border-green-500/30 self-start lg:self-auto">
+        <div className="flex flex-wrap gap-1 bg-green-800/60 p-1 rounded-xl border border-green-500/30 self-start lg:self-auto">
           <button
             type="button"
             onClick={() => {
@@ -512,7 +517,7 @@ const NonPoApprovalInbox = ({
           >
             <span>⏳ Pending My Action</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
                 activeTab === 'pending'
                   ? 'bg-amber-100 text-amber-800'
                   : 'bg-green-700 text-white'
@@ -536,7 +541,7 @@ const NonPoApprovalInbox = ({
           >
             <span>📑 All Claims History</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
                 activeTab === 'all'
                   ? 'bg-green-100 text-green-800'
                   : 'bg-green-700 text-white'
@@ -684,7 +689,7 @@ const NonPoApprovalInbox = ({
               <option value="oldest">Sort: Oldest First</option>
               <option value="amountDesc">Sort: Highest Amount</option>
               <option value="amountAsc">Sort: Lowest Amount</option>
-              {isRegionalHeadApi && <option value="urgency">Sort: Urgency</option>}
+              {isApiBackedRole && <option value="urgency">Sort: Urgency</option>}
             </select>
 
             {(searchQuery || urgencyFilter !== 'all' || expenseTypeFilter !== 'all' || sortBy !== 'newest') && (
@@ -827,7 +832,7 @@ const NonPoApprovalInbox = ({
                           {claim.accountHolderName}
                         </div>
                         <div className="text-[11px] text-gray-500 font-mono">
-                          {claim.bankAccountNo ? `A/C •••• ${claim.bankAccountNo.slice(-4)}` : '—'}
+                          {claim.bankAccountNo ? `A / C •••• ${ claim.bankAccountNo.slice(-4) } ` : '—'}
                         </div>
                         <button
                           type="button"
@@ -1016,8 +1021,8 @@ const NonPoApprovalInbox = ({
       <NonPoClaimDetailDrawer
         isOpen={isDetailOpen}
         claim={activeDetailClaim}
-        isLoading={isRegionalHeadApi ? apiDetailLoading : false}
-        error={isRegionalHeadApi ? apiDetailError : null}
+        isLoading={isApiBackedRole ? apiDetailLoading : false}
+        error={isApiBackedRole ? apiDetailError : null}
         onRetry={() => selectedDetailClaimId && dispatch(fetchNonPoClaimDetail(selectedDetailClaimId))}
         canAction={canActionDetail}
         isApproving={activeDetailClaim ? approvingIds[activeDetailClaim.claimId] : false}

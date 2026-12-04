@@ -75,6 +75,54 @@ export const fetchNonPoClaimDetail = createAsyncThunk(
   }
 )
 
+/** Fetch Role-Based Approval Inbox (RH, AVP, etc.) */
+export const fetchRoleApprovalInbox = createAsyncThunk(
+  'nonPoExpense/fetchRoleApprovalInbox',
+  async ({ role, params = {} }, { rejectWithValue }) => {
+    try {
+      return await nonPoService.getApprovalInboxByRole(role, params)
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err))
+    }
+  }
+)
+
+/** Approve Claim by Role (RH, AVP, etc.) */
+export const approveRoleClaimThunk = createAsyncThunk(
+  'nonPoExpense/approveRoleClaim',
+  async ({ role, claimId, comments }, { rejectWithValue }) => {
+    try {
+      return await nonPoService.approveClaimByRole(role, claimId, comments)
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err))
+    }
+  },
+  {
+    condition: ({ claimId }, { getState }) => {
+      const { approvingClaimIds } = getState().nonPoExpense || {}
+      if (approvingClaimIds?.[claimId]) return false
+    },
+  }
+)
+
+/** Reject Claim by Role (RH, AVP, etc.) */
+export const rejectRoleClaimThunk = createAsyncThunk(
+  'nonPoExpense/rejectRoleClaim',
+  async ({ role, claimId, rejectionReason }, { rejectWithValue }) => {
+    try {
+      return await nonPoService.rejectClaimByRole(role, claimId, rejectionReason)
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err))
+    }
+  },
+  {
+    condition: (_, { getState }) => {
+      const { rejecting } = getState().nonPoExpense || {}
+      if (rejecting) return false
+    },
+  }
+)
+
 /** Fetch Regional Head Approval Inbox */
 export const fetchRegionalHeadInbox = createAsyncThunk(
   'nonPoExpense/fetchRegionalHeadInbox',
@@ -266,6 +314,48 @@ const nonPoExpenseSlice = createSlice({
       .addCase(fetchNonPoClaimDetail.rejected, (state, action) => {
         state.detailLoading = false
         state.detailError = action.payload || 'Failed to load claim details.'
+      })
+
+    // ── Role-Based Approval Inbox (Generic + RH) ──
+    builder
+      .addCase(fetchRoleApprovalInbox.pending, (state) => {
+        state.inboxLoading = true
+        state.inboxError = null
+      })
+      .addCase(fetchRoleApprovalInbox.fulfilled, (state, action) => {
+        state.inboxLoading = false
+        state.approvalInbox = action.payload
+      })
+      .addCase(fetchRoleApprovalInbox.rejected, (state, action) => {
+        state.inboxLoading = false
+        state.inboxError = action.payload || 'Failed to load approval inbox.'
+      })
+
+    // ── Role-Based Approve ──
+    builder
+      .addCase(approveRoleClaimThunk.pending, (state, action) => {
+        const cid = action.meta?.arg?.claimId
+        if (cid) state.approvingClaimIds[cid] = true
+      })
+      .addCase(approveRoleClaimThunk.fulfilled, (state, action) => {
+        const cid = action.meta?.arg?.claimId
+        if (cid) delete state.approvingClaimIds[cid]
+      })
+      .addCase(approveRoleClaimThunk.rejected, (state, action) => {
+        const cid = action.meta?.arg?.claimId
+        if (cid) delete state.approvingClaimIds[cid]
+      })
+
+    // ── Role-Based Reject ──
+    builder
+      .addCase(rejectRoleClaimThunk.pending, (state) => {
+        state.rejecting = true
+      })
+      .addCase(rejectRoleClaimThunk.fulfilled, (state) => {
+        state.rejecting = false
+      })
+      .addCase(rejectRoleClaimThunk.rejected, (state) => {
+        state.rejecting = false
       })
 
     // ── Regional Head Inbox ──

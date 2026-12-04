@@ -295,92 +295,132 @@ const SORT_BY_MAP = {
   urgency: 'urgency',
 }
 
+const APPROVAL_ROLE_ENDPOINTS = {
+  'regional-head': {
+    inbox: '/regional-head-inbox',
+    approve: 'regional-head-approve',
+    reject: 'regional-head-reject',
+    label: 'Regional Head',
+  },
+  'line-manager': {
+    inbox: '/regional-head-inbox',
+    approve: 'regional-head-approve',
+    reject: 'regional-head-reject',
+    label: 'Regional Head',
+  },
+  'avp-operations': {
+    inbox: '/avp-inbox',
+    approve: 'avp-approve',
+    reject: 'avp-reject',
+    label: 'AVP Operations',
+  },
+}
+
+export const isApprovalRoleApiSupported = (role) => Boolean(APPROVAL_ROLE_ENDPOINTS[role])
+
+const getRoleEndpointConfig = (role) => {
+  const config = APPROVAL_ROLE_ENDPOINTS[role]
+  if (!config) {
+    throw new Error(`Approval API is not configured for role: ${role}`)
+  }
+  return config
+}
+
 /**
- * 5. Regional Head Inbox (Pending & All Claims)
- * GET /accounts/non-po-expenses/regional-head-inbox
+ * 5. Role-Based Approval Inbox (Pending & All Claims)
+ * GET /accounts/non-po-expenses/{regional-head-inbox | avp-inbox}
+ * @param {string} role Approver role key
  * @param {Object} params { tab, urgency, expenseType, sortBy, search, page, pageSize }
  */
-export const getRegionalHeadInbox = async (params = {}) => {
-  const cleanParams = {
-    tab: params.tab === 'all' ? 'all' : 'pending',
-    page: params.page || 1,
-    pageSize: Math.min(100, Math.max(1, params.pageSize || 10)),
+  export const getApprovalInboxByRole = async (role, params = {}) => {
+    const { inbox, label } = getRoleEndpointConfig(role)
+
+    const cleanParams = {
+      tab: params.tab === 'all' ? 'all' : 'pending',
+      page: params.page || 1,
+      pageSize: Math.min(100, Math.max(1, params.pageSize || 10)),
+    }
+
+    if (params.urgency && params.urgency !== 'all') {
+      cleanParams.urgency = params.urgency
+    }
+    if (params.expenseType && params.expenseType !== 'all') {
+      cleanParams.expenseType = params.expenseType
+    }
+    if (params.sortBy && SORT_BY_MAP[params.sortBy]) {
+      cleanParams.sortBy = SORT_BY_MAP[params.sortBy]
+    }
+    if (params.search && params.search.trim()) {
+      cleanParams.search = params.search.trim()
+    }
+
+    const response = await getWithFallback(inbox, { params: cleanParams })
+    const body = response?.data
+
+    if (!body?.success) {
+      throw new Error(body?.message || `Failed to load ${label} approval inbox.`)
+    }
+
+    return {
+      kpis: body.kpis || {
+        pendingCount: 0,
+        pendingTotalAmount: 0,
+        criticalCount: 0,
+        totalProcessed: 0,
+      },
+      pagination: body.pagination || {
+        currentPage: cleanParams.page,
+        pageSize: cleanParams.pageSize,
+        totalItems: 0,
+        totalPages: 1,
+      },
+      requests: Array.isArray(body.requests) ? body.requests : [],
+    }
   }
 
-  if (params.urgency && params.urgency !== 'all') {
-    cleanParams.urgency = params.urgency
-  }
-  if (params.expenseType && params.expenseType !== 'all') {
-    cleanParams.expenseType = params.expenseType
-  }
-  if (params.sortBy && SORT_BY_MAP[params.sortBy]) {
-    cleanParams.sortBy = SORT_BY_MAP[params.sortBy]
-  }
-  if (params.search && params.search.trim()) {
-    cleanParams.search = params.search.trim()
-  }
+  /**
+   * 6. Role-Based Approve Claim
+   * POST /accounts/non-po-expenses/:claimId/{regional-head-approve | avp-approve}
+   */
+    export const approveClaimByRole = async (role, claimId, comments) => {
+      const { approve, label } = getRoleEndpointConfig(role)
+      if (!claimId) throw new Error('Claim ID is required for approval.')
 
-  const response = await getWithFallback('/regional-head-inbox', { params: cleanParams })
+        const response = await postWithFallback(`/${encodeURIComponent(claimId)}/${approve}`, {
+          comments: (comments || `Approved by ${label}`).trim(),
+        })
   const body = response?.data
 
-  if (!body?.success) {
-    throw new Error(body?.message || 'Failed to load Regional Head approval inbox.')
-  }
-
-  return {
-    kpis: body.kpis || {
-      pendingCount: 0,
-      pendingTotalAmount: 0,
-      criticalCount: 0,
-      totalProcessed: 0,
-    },
-    pagination: body.pagination || {
-      currentPage: cleanParams.page,
-      pageSize: cleanParams.pageSize,
-      totalItems: 0,
-      totalPages: 1,
-    },
-    requests: Array.isArray(body.requests) ? body.requests : [],
-  }
-}
-
-/**
- * 6. Regional Head Approve Claim
- * POST /accounts/non-po-expenses/:claimId/regional-head-approve
- */
-export const approveRegionalHeadClaim = async (claimId, comments = 'Approved by Regional Head') => {
-  if (!claimId) throw new Error('Claim ID is required for approval.')
-
-  const response = await postWithFallback(`/${encodeURIComponent(claimId)}/regional-head-approve`, {
-    comments: (comments || 'Approved by Regional Head').trim(),
-  })
-  const body = response?.data
-
-  if (!body?.success) {
-    throw new Error(body?.message || 'Failed to approve claim.')
-  }
+  if(!body?.success) {
+          throw new Error(body?.message || 'Failed to approve claim.')
+        }
 
   return body
-}
+      }
 
 /**
- * 7. Regional Head Reject Claim
- * POST /accounts/non-po-expenses/:claimId/regional-head-reject
+ * 7. Role-Based Reject Claim
+ * POST /accounts/non-po-expenses/:claimId/{regional-head-reject | avp-reject}
  */
-export const rejectRegionalHeadClaim = async (claimId, rejectionReason = '') => {
-  if (!claimId) throw new Error('Claim ID is required for rejection.')
-  if (!rejectionReason || !rejectionReason.trim()) {
-    throw new Error('Rejection reason is mandatory.')
-  }
+        export const rejectClaimByRole = async (role, claimId, rejectionReason = '') => {
+          const { reject } = getRoleEndpointConfig(role)
+          if (!claimId) throw new Error('Claim ID is required for rejection.')
+          if (!rejectionReason || !rejectionReason.trim()) {
+            throw new Error('Rejection reason is mandatory.')
+          }
 
-  const response = await postWithFallback(`/${encodeURIComponent(claimId)}/regional-head-reject`, {
-    rejectionReason: rejectionReason.trim(),
-  })
+            const response = await postWithFallback(`/${encodeURIComponent(claimId)}/${reject}`, {
+              rejectionReason: rejectionReason.trim(),
+            })
   const body = response?.data
 
-  if (!body?.success) {
-    throw new Error(body?.message || 'Failed to reject claim.')
-  }
+  if(!body?.success) {
+              throw new Error(body?.message || 'Failed to reject claim.')
+            }
 
   return body
-}
+          }
+
+export const getRegionalHeadInbox = (params) => getApprovalInboxByRole('regional-head', params)
+          export const approveRegionalHeadClaim = (claimId, comments) => approveClaimByRole('regional-head', claimId, comments)
+          export const rejectRegionalHeadClaim = (claimId, rejectionReason) => rejectClaimByRole('regional-head', claimId, rejectionReason)
