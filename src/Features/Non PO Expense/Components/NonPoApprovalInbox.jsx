@@ -23,6 +23,8 @@ import {
   fetchRoleApprovalInbox,
   approveRoleClaimThunk,
   rejectRoleClaimThunk,
+  generateVoucherPreviewThunk,
+  postExpenseVoucherThunk,
   selectNonPoMasterData,
   selectNonPoClaimDetail,
   selectNonPoDetailLoading,
@@ -32,6 +34,9 @@ import {
   selectNonPoInboxError,
   selectNonPoApprovingIds,
   selectNonPoRejecting,
+  selectNonPoGeneratingVoucher,
+  selectNonPoVoucherPreviewError,
+  selectNonPoPostingVoucher,
 } from '../../../store/slices/nonPoExpenseSlice'
 import NonPoStatusBadge from './NonPoStatusBadge'
 import NonPoUrgencyBadge from './NonPoUrgencyBadge'
@@ -57,6 +62,9 @@ const NonPoApprovalInbox = ({
   const apiInboxError = useSelector(selectNonPoInboxError)
   const apiApprovingIds = useSelector(selectNonPoApprovingIds)
   const apiRejecting = useSelector(selectNonPoRejecting)
+  const apiGeneratingVoucher = useSelector(selectNonPoGeneratingVoucher)
+  const apiVoucherPreviewError = useSelector(selectNonPoVoucherPreviewError)
+  const apiPostingVoucher = useSelector(selectNonPoPostingVoucher)
 
   const apiClaimDetail = useSelector(selectNonPoClaimDetail)
   const apiDetailLoading = useSelector(selectNonPoDetailLoading)
@@ -287,8 +295,18 @@ const handleOpenDetail = (claim) => {
 
       // ─── Action: Approve Claim ──────────────────────────────────────────────────
       const handleApprove = async (claim) => {
-          if (!isApiBackedRole && (role === 'account-manager' || claim.workflowStatus === WORKFLOW_STATUS.PENDING_AM)) {
+          if (role === 'account-manager' || claim.workflowStatus === WORKFLOW_STATUS.PENDING_AM) {
             setSelectedGstEntryClaim(claim)
+            if (isApiBackedRole && !claim.attachments && claim.claimId) {
+              try {
+                const fullClaim = await getNonPoClaimDetail(claim.claimId)
+                setSelectedGstEntryClaim((prev) =>
+                  prev?.claimId === fullClaim.claimId ? fullClaim : prev
+                )
+              } catch {
+                // Keep basic claim fields visible in modal
+              }
+            }
             return
           }
 
@@ -351,10 +369,35 @@ const handleOpenDetail = (claim) => {
   }
 
   // ─── Action: AM Voucher Step 1 -> Step 2 (Open Expense Voucher Modal) ────────
-  const handleGenerateVoucher = (gstData) => {
-    const rawNum = String(gstData.claim?.claimId || '').replace(/\D/g, '').slice(-4) || '0001'
-    const generatedVoucherNo = `EV - ${ new Date().getFullYear() } - ${ rawNum }`
+  const handleGenerateVoucher = async (gstData) => {
     const todayStr = new Date().toISOString().slice(0, 10)
+
+    if (isApiBackedRole) {
+      const cid = gstData.claim?.claimId
+      try {
+        const preview = await dispatch(
+          generateVoucherPreviewThunk({
+            claimId: cid,
+            totalGstAmount: gstData.totalGstAmount,
+            gstType: gstData.gstType,
+            voucherDate: todayStr,
+          })
+        ).unwrap()
+
+        setSelectedGstEntryClaim(null)
+        setSelectedVoucherData({
+          ...preview,
+          claim: gstData.claim,
+          isViewOnly: false,
+        })
+      } catch (err) {
+        toast.error(typeof err === 'string' ? err : err?.message || 'Failed to generate voucher preview.')
+      }
+      return
+    }
+
+    const rawNum = String(gstData.claim?.claimId || '').replace(/\D/g, '').slice(-4) || '0001'
+    const generatedVoucherNo = `EV-${new Date().getFullYear()}-${rawNum}`
 
     setSelectedGstEntryClaim(null)
     setSelectedVoucherData({
@@ -375,8 +418,38 @@ const handleOpenDetail = (claim) => {
 
   // ─── Action: AM Post Voucher & Final Approve Claim ──────────────────────────
   const handlePostVoucher = async (voucherPayload) => {
-    if (!voucherPayload?.claim) return
-    const cid = voucherPayload.claim.claimId
+    if (!voucherPayload?.claim && !voucherPayload?.claimId) return
+    const cid = voucherPayload.claim?.claimId || voucherPayload.claimId
+
+    if (isApiBackedRole) {
+      try {
+        const res = await dispatch(
+          postExpenseVoucherThunk({
+            claimId: cid,
+            voucherPayload,
+          })
+        ).unwrap()
+
+        toast.success(
+          <div>
+            <span className="font-bold">Expense Voucher Posted & Claim Approved!</span>
+            <p className="text-xs text-gray-600 mt-0.5">
+              {res.message || `Voucher ${voucherPayload.voucherNo} posted`}
+            </p>
+          </div>
+        )
+
+        setSelectedVoucherData(null)
+        if (selectedDetailClaimId === cid) {
+          handleCloseDetail()
+        }
+        loadData()
+      } catch (err) {
+        toast.error(typeof err === 'string' ? err : err?.message || 'Failed to post expense voucher. Please retry.')
+      }
+      return
+    }
+
     setIsPostingVoucher(true)
 
     try {
@@ -412,13 +485,29 @@ const handleOpenDetail = (claim) => {
   }
 
   // ─── Action: View Posted Voucher (View-only modal) ──────────────────────────
-  const handleViewVoucher = (claim) => {
+  const handleViewVoucher = async (claim) => {
     if (claim.expenseVoucher) {
       setSelectedVoucherData({
         ...claim.expenseVoucher,
         claim,
         isViewOnly: true,
       })
+      return
+    }
+
+    if (isApiBackedRole && claim.hasExpenseVoucher && claim.claimId) {
+      try {
+        const fullClaim = await getNonPoClaimDetail(claim.claimId)
+        if (fullClaim?.expenseVoucher) {
+          setSelectedVoucherData({
+            ...fullClaim.expenseVoucher,
+            claim: fullClaim,
+            isViewOnly: true,
+          })
+        }
+      } catch {
+        toast.error('Unable to load posted expense voucher.')
+      }
     }
   }
 
@@ -893,7 +982,7 @@ const handleOpenDetail = (claim) => {
                           </div>
                         ) : (
                           <div className="flex items-center justify-center gap-1.5">
-                            {claim.expenseVoucher && (
+                            {(claim.expenseVoucher || claim.hasExpenseVoucher) && (
                               <button
                                 type="button"
                                 onClick={() => handleViewVoucher(claim)}
@@ -1040,6 +1129,8 @@ const handleOpenDetail = (claim) => {
       <NonPoGstEntryModal
         isOpen={Boolean(selectedGstEntryClaim)}
         claim={selectedGstEntryClaim}
+        isGenerating={isApiBackedRole ? apiGeneratingVoucher : false}
+        apiError={isApiBackedRole ? apiVoucherPreviewError : null}
         onClose={() => setSelectedGstEntryClaim(null)}
         onGenerateVoucher={handleGenerateVoucher}
       />
@@ -1048,7 +1139,7 @@ const handleOpenDetail = (claim) => {
       <NonPoExpenseVoucherModal
         isOpen={Boolean(selectedVoucherData)}
         voucherData={selectedVoucherData}
-        isPosting={isPostingVoucher}
+        isPosting={isApiBackedRole ? apiPostingVoucher : isPostingVoucher}
         isViewOnly={selectedVoucherData?.isViewOnly || false}
         onClose={() => setSelectedVoucherData(null)}
         onBack={handleBackToGstEntry}

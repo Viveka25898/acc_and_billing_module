@@ -326,6 +326,12 @@ const APPROVAL_ROLE_ENDPOINTS = {
     reject: 'ae-reject',
     label: 'Account Executive',
   },
+  'account-manager': {
+    inbox: '/am-inbox',
+    approve: 'post-expense-voucher',
+    reject: 'am-reject',
+    label: 'Accounts Manager',
+  },
 }
 
 export const isApprovalRoleApiSupported = (role) => Boolean(APPROVAL_ROLE_ENDPOINTS[role])
@@ -434,5 +440,82 @@ const getRoleEndpointConfig = (role) => {
           }
 
 export const getRegionalHeadInbox = (params) => getApprovalInboxByRole('regional-head', params)
-          export const approveRegionalHeadClaim = (claimId, comments) => approveClaimByRole('regional-head', claimId, comments)
-          export const rejectRegionalHeadClaim = (claimId, rejectionReason) => rejectClaimByRole('regional-head', claimId, rejectionReason)
+export const approveRegionalHeadClaim = (claimId, comments) => approveClaimByRole('regional-head', claimId, comments)
+export const rejectRegionalHeadClaim = (claimId, rejectionReason) => rejectClaimByRole('regional-head', claimId, rejectionReason)
+
+/**
+ * 8. Accounts Manager — Generate Expense Voucher Preview (Step 1 -> Step 2)
+ * POST /accounts/non-po-expenses/:claimId/generate-voucher-preview
+ */
+export const generateNonPoVoucherPreview = async (
+  claimId,
+  { totalGstAmount = 0, gstType = 'intra', voucherDate }
+) => {
+  if (!claimId) throw new Error('Claim ID is required to generate voucher preview.')
+
+  const payload = {
+    totalGstAmount: Number(totalGstAmount) || 0,
+    gstType: gstType || 'intra',
+    voucherDate: voucherDate || new Date().toISOString().slice(0, 10),
+  }
+
+  const response = await postWithFallback(
+    `/${encodeURIComponent(claimId)}/generate-voucher-preview`,
+    payload
+  )
+  const body = response?.data
+
+  if (!body?.success || !body?.voucherPreview) {
+    throw new Error(body?.message || 'Failed to generate expense voucher preview.')
+  }
+
+  return body.voucherPreview
+}
+
+/**
+ * 9. Accounts Manager — Post Expense Voucher & Final Approve (Step 2)
+ * POST /accounts/non-po-expenses/:claimId/post-expense-voucher
+ */
+export const postNonPoExpenseVoucher = async (claimId, voucherPayload) => {
+  if (!claimId) throw new Error('Claim ID is required to post expense voucher.')
+
+  const bodyPayload = {
+    voucherNo: voucherPayload.voucherNo,
+    voucherDate: voucherPayload.voucherDate || new Date().toISOString().slice(0, 10),
+    totalAmount: Number(voucherPayload.totalAmount || 0),
+    baseExpense: Number(voucherPayload.baseExpense || 0),
+    totalGstAmount: Number(voucherPayload.totalGstAmount || 0),
+    gstType: voucherPayload.gstType || 'intra',
+    cgstAmount: Number(voucherPayload.cgstAmount || 0),
+    sgstAmount: Number(voucherPayload.sgstAmount || 0),
+    igstAmount: Number(voucherPayload.igstAmount || 0),
+    customNarration:
+      voucherPayload.customNarration ||
+      voucherPayload.narration ||
+      `Being Non-PO Emergency Expense claim ${claimId} booked.`,
+  }
+
+  let response
+  try {
+    response = await postWithFallback(
+      `/${encodeURIComponent(claimId)}/post-expense-voucher`,
+      bodyPayload
+    )
+  } catch (err) {
+    if (err?.response?.status === 404) {
+      response = await postWithFallback(
+        `/${encodeURIComponent(claimId)}/am-approve`,
+        bodyPayload
+      )
+    } else {
+      throw err
+    }
+  }
+
+  const body = response?.data
+  if (!body?.success) {
+    throw new Error(body?.message || 'Failed to post expense voucher.')
+  }
+
+  return body
+}

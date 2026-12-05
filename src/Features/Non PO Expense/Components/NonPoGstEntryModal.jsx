@@ -7,6 +7,8 @@ const NonPoGstEntryModal = ({
   onClose,
   claim,
   onGenerateVoucher,
+  isGenerating = false,
+  apiError = null,
 }) => {
   const [totalGstAmount, setTotalGstAmount] = useState('')
   const [gstType, setGstType] = useState('intra') // 'intra' (CGST+SGST) | 'inter' (IGST)
@@ -297,14 +299,22 @@ const NonPoGstEntryModal = ({
             </div>
           )}
 
+            {apiError && (
+              <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-xs text-red-700 font-medium flex items-center gap-2">
+                <span>⚠️</span>
+                <span>{apiError}</span>
+              </div>
+            )}
+
         </div>
 
         {/* Footer */}
-        <div className="bg-gray-50 px-6 py-3.5 border-t border-gray-200 flex items-center justify-between">
+        <div className="bg-gray-50 px-4 sm:px-6 py-3.5 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs sm:text-sm font-semibold text-gray-700 bg-white border border-gray-300 hover:bg-gray-100 rounded-xl transition shadow-2xs cursor-pointer"
+            disabled={isGenerating}
+            className="px-4 py-2 text-xs sm:text-sm font-semibold text-gray-700 bg-white border border-gray-300 hover:bg-gray-100 rounded-xl transition shadow-2xs cursor-pointer disabled:opacity-50"
           >
             Cancel
           </button>
@@ -312,9 +322,17 @@ const NonPoGstEntryModal = ({
           <button
             type="button"
             onClick={handleProceed}
-            className="px-6 py-2.5 text-xs sm:text-sm font-bold text-white bg-green-600 hover:bg-green-700 active:scale-[0.98] rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer"
+            disabled={isGenerating}
+            className="px-6 py-2.5 text-xs sm:text-sm font-bold text-white bg-green-600 hover:bg-green-700 active:scale-[0.98] rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer disabled:opacity-50"
           >
-            <span>Generate Expense Voucher ➔</span>
+            {isGenerating ? (
+              <>
+                <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                <span>Generating Preview...</span>
+              </>
+            ) : (
+              <span>Generate Expense Voucher ➔</span>
+            )}
           </button>
         </div>
       </div>

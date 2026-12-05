@@ -105,7 +105,7 @@ export const approveRoleClaimThunk = createAsyncThunk(
   }
 )
 
-/** Reject Claim by Role (RH, AVP, etc.) */
+/** Reject Claim by Role (RH, AVP, VP, AE, AM) */
 export const rejectRoleClaimThunk = createAsyncThunk(
   'nonPoExpense/rejectRoleClaim',
   async ({ role, claimId, rejectionReason }, { rejectWithValue }) => {
@@ -119,6 +119,40 @@ export const rejectRoleClaimThunk = createAsyncThunk(
     condition: (_, { getState }) => {
       const { rejecting } = getState().nonPoExpense || {}
       if (rejecting) return false
+    },
+  }
+)
+
+/** Accounts Manager: Generate Voucher Preview (Step 1 -> Step 2) */
+export const generateVoucherPreviewThunk = createAsyncThunk(
+  'nonPoExpense/generateVoucherPreview',
+  async ({ claimId, totalGstAmount, gstType, voucherDate }, { rejectWithValue }) => {
+    try {
+      return await nonPoService.generateNonPoVoucherPreview(claimId, {
+        totalGstAmount,
+        gstType,
+        voucherDate,
+      })
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err))
+    }
+  }
+)
+
+/** Accounts Manager: Post Expense Voucher & Final Approve (Step 2) */
+export const postExpenseVoucherThunk = createAsyncThunk(
+  'nonPoExpense/postExpenseVoucher',
+  async ({ claimId, voucherPayload }, { rejectWithValue }) => {
+    try {
+      return await nonPoService.postNonPoExpenseVoucher(claimId, voucherPayload)
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err))
+    }
+  },
+  {
+    condition: (_, { getState }) => {
+      const { postingVoucher } = getState().nonPoExpense || {}
+      if (postingVoucher) return false
     },
   }
 )
@@ -227,6 +261,10 @@ const initialState = {
   inboxError: null,
   approvingClaimIds: {},
   rejecting: false,
+
+  generatingVoucher: false,
+  voucherPreviewError: null,
+  postingVoucher: false,
 }
 
 // ─── Slice ───────────────────────────────────────────────────────────────────
@@ -241,6 +279,7 @@ const nonPoExpenseSlice = createSlice({
       state.myError = null
       state.detailError = null
       state.inboxError = null
+      state.voucherPreviewError = null
     },
     resetSubmitState: (state) => {
       state.submitting = false
@@ -358,6 +397,32 @@ const nonPoExpenseSlice = createSlice({
         state.rejecting = false
       })
 
+    // ── AM Generate Voucher Preview ──
+    builder
+      .addCase(generateVoucherPreviewThunk.pending, (state) => {
+        state.generatingVoucher = true
+        state.voucherPreviewError = null
+      })
+      .addCase(generateVoucherPreviewThunk.fulfilled, (state) => {
+        state.generatingVoucher = false
+      })
+      .addCase(generateVoucherPreviewThunk.rejected, (state, action) => {
+        state.generatingVoucher = false
+        state.voucherPreviewError = action.payload || 'Failed to generate voucher preview.'
+      })
+
+    // ── AM Post Expense Voucher ──
+    builder
+      .addCase(postExpenseVoucherThunk.pending, (state) => {
+        state.postingVoucher = true
+      })
+      .addCase(postExpenseVoucherThunk.fulfilled, (state) => {
+        state.postingVoucher = false
+      })
+      .addCase(postExpenseVoucherThunk.rejected, (state) => {
+        state.postingVoucher = false
+      })
+
     // ── Regional Head Inbox ──
     builder
       .addCase(fetchRegionalHeadInbox.pending, (state) => {
@@ -428,5 +493,8 @@ export const selectNonPoInboxLoading = (state) => state.nonPoExpense.inboxLoadin
 export const selectNonPoInboxError = (state) => state.nonPoExpense.inboxError
 export const selectNonPoApprovingIds = (state) => state.nonPoExpense.approvingClaimIds
 export const selectNonPoRejecting = (state) => state.nonPoExpense.rejecting
+export const selectNonPoGeneratingVoucher = (state) => state.nonPoExpense.generatingVoucher
+export const selectNonPoVoucherPreviewError = (state) => state.nonPoExpense.voucherPreviewError
+export const selectNonPoPostingVoucher = (state) => state.nonPoExpense.postingVoucher
 
 export default nonPoExpenseSlice.reducer

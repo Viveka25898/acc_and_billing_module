@@ -13,7 +13,7 @@ const NonPoExpenseVoucherModal = ({
   if (!isOpen || !voucherData) return null
 
   const {
-    claim,
+    claim = {},
     totalAmount = 0,
     totalGstAmount = 0,
     baseExpense = 0,
@@ -21,23 +21,44 @@ const NonPoExpenseVoucherModal = ({
     cgstAmount = 0,
     sgstAmount = 0,
     igstAmount = 0,
-    voucherNo = `EV-${new Date().getFullYear()}-${String(claim.claimId || '').slice(-6) || '000001'}`,
+    voucherNo = `EV-${new Date().getFullYear()}-${String(claim?.claimId || '').slice(-6) || '000001'}`,
     voucherDate = new Date().toISOString().slice(0, 10),
+    lines: apiLines,
+    totalDebit: apiTotalDebit,
+    totalCredit: apiTotalCredit,
+    isBalanced: apiIsBalanced,
+    narration: apiNarration,
+    warnings: apiWarnings = [],
+    claimId: previewClaimId,
+    financialYear: previewFinancialYear,
+    siteName: previewSiteName,
+    costCentre: previewCostCentre,
+    beneficiaryName: previewBeneficiaryName,
+    vendorGstin: previewVendorGstin,
+    vendorInvoiceNo: previewVendorInvoiceNo,
   } = voucherData
 
-  // ─── Build Accounting Lines ────────────────────────────────────────────────
-  const lines = [
+  const resolvedClaimId = previewClaimId || claim.claimId || '—'
+  const resolvedFY = previewFinancialYear || claim.financialYear || 'FY 2026-27'
+  const resolvedSiteName = previewSiteName || claim.siteName || '—'
+  const resolvedCostCentre = previewCostCentre || claim.costCentre || 'CC-OPS'
+  const resolvedBeneficiary = previewBeneficiaryName || claim.accountHolderName || '—'
+  const resolvedVendorGstin = previewVendorGstin ?? claim.vendorGstin
+  const resolvedInvoiceNo = previewVendorInvoiceNo ?? claim.invoiceNumber
+
+  // ─── Build Accounting Lines (Use API lines when provided, fallback locally) ─
+  const fallbackLines = [
     // 1. Expense Line
     {
       id: 1,
       particulars: 'Non PO Expense Ledger',
       ledgerCode: 'X2003001',
       parentGl: 'X2003',
-      costCenter: claim.costCentre || 'CC-OPS',
+      costCenter: resolvedCostCentre,
       debit: baseExpense,
       credit: 0,
       type: 'Expense',
-      note: `Site Emergency Expense - ${claim.expenseType} (${claim.siteName})`,
+      note: `Site Emergency Expense - ${claim.expenseType || ''} (${resolvedSiteName})`,
     },
     // 2. GST Lines (if applicable)
     ...(totalGstAmount > 0 && gstType === 'intra'
@@ -47,7 +68,7 @@ const NonPoExpenseVoucherModal = ({
             particulars: 'CGST input',
             ledgerCode: 'A3007001001',
             parentGl: 'A3007001',
-            costCenter: claim.costCentre || 'CC-OPS',
+            costCenter: resolvedCostCentre,
             debit: cgstAmount,
             credit: 0,
             type: 'Asset / ITC',
@@ -58,7 +79,7 @@ const NonPoExpenseVoucherModal = ({
             particulars: 'SGST input',
             ledgerCode: 'A3007001002',
             parentGl: 'A3007001',
-            costCenter: claim.costCentre || 'CC-OPS',
+            costCenter: resolvedCostCentre,
             debit: sgstAmount,
             credit: 0,
             type: 'Asset / ITC',
@@ -73,7 +94,7 @@ const NonPoExpenseVoucherModal = ({
             particulars: 'IGST input',
             ledgerCode: 'A3007001003',
             parentGl: 'A3007001',
-            costCenter: claim.costCentre || 'CC-OPS',
+            costCenter: resolvedCostCentre,
             debit: igstAmount,
             credit: 0,
             type: 'Asset / ITC',
@@ -91,13 +112,24 @@ const NonPoExpenseVoucherModal = ({
       debit: 0,
       credit: totalAmount,
       type: 'Current Liability',
-      note: `Payable to: ${claim.accountHolderName} (${claim.bankName || 'Verified Bank'})`,
+      note: `Payable to: ${resolvedBeneficiary} (${claim.bankName || 'Verified Bank'})`,
     },
   ]
 
-  const totalDebit = lines.reduce((sum, l) => sum + Number(l.debit || 0), 0)
-  const totalCredit = lines.reduce((sum, l) => sum + Number(l.credit || 0), 0)
-  const isBalanced = Math.abs(totalDebit - totalCredit) < 0.01
+  const lines = Array.isArray(apiLines) && apiLines.length > 0 ? apiLines : fallbackLines
+
+  const totalDebit =
+    typeof apiTotalDebit === 'number'
+      ? apiTotalDebit
+      : lines.reduce((sum, l) => sum + Number(l.debit || 0), 0)
+  const totalCredit =
+    typeof apiTotalCredit === 'number'
+      ? apiTotalCredit
+      : lines.reduce((sum, l) => sum + Number(l.credit || 0), 0)
+  const isBalanced =
+    typeof apiIsBalanced === 'boolean'
+      ? apiIsBalanced
+      : Math.abs(totalDebit - totalCredit) < 0.01
 
   const handlePrint = () => {
     window.print()
@@ -207,32 +239,32 @@ const NonPoExpenseVoucherModal = ({
               </div>
               <div>
                 <span className="text-gray-400 block">Claim Reference:</span>
-                <span className="font-mono font-bold text-green-700">{claim.claimId}</span>
+                <span className="font-mono font-bold text-green-700">{resolvedClaimId}</span>
               </div>
               <div>
                 <span className="text-gray-400 block">Financial Year:</span>
-                <span className="font-semibold text-gray-800">{claim.financialYear || 'FY 2026-27'}</span>
+                <span className="font-semibold text-gray-800">{resolvedFY}</span>
               </div>
               <div>
                 <span className="text-gray-400 block">Site & Cost Centre:</span>
                 <span className="font-semibold text-gray-800">
-                  {claim.siteName} <span className="font-mono text-gray-500">({claim.costCentre})</span>
+                  {resolvedSiteName} <span className="font-mono text-gray-500">({resolvedCostCentre})</span>
                 </span>
               </div>
               <div>
                 <span className="text-gray-400 block">Beneficiary / Payee:</span>
-                <span className="font-bold text-gray-800">{claim.accountHolderName}</span>
+                <span className="font-bold text-gray-800">{resolvedBeneficiary}</span>
               </div>
               <div>
                 <span className="text-gray-400 block">Vendor GSTIN:</span>
                 <span className="font-mono font-semibold text-gray-800">
-                  {claim.vendorGstin || 'Non-GST Vendor'}
+                  {resolvedVendorGstin || 'Non-GST Vendor'}
                 </span>
               </div>
               <div>
                 <span className="text-gray-400 block">Vendor Invoice No:</span>
                 <span className="font-mono font-semibold text-gray-800">
-                  {claim.invoiceNumber || '—'}
+                  {resolvedInvoiceNo || '—'}
                 </span>
               </div>
             </div>
@@ -267,11 +299,11 @@ const NonPoExpenseVoucherModal = ({
                     {lines.map((row, idx) => (
                       <tr key={idx} className="hover:bg-gray-50/50 transition">
                         <td className="py-3 px-3 text-center font-mono text-gray-400 text-xs">
-                          {idx + 1}
+                          {row.lineNo || idx + 1}
                         </td>
                         <td className="py-3 px-4">
                           <div className="font-bold text-gray-900">{row.particulars}</div>
-                          <div className="text-[11px] text-gray-400 mt-0.5">{row.note}</div>
+                          <div className="text-[11px] text-gray-400 mt-0.5">{row.narration || row.note}</div>
                         </td>
                         <td className="py-3 px-3 font-mono font-bold text-gray-700 text-xs">
                           {row.ledgerCode}
@@ -280,7 +312,7 @@ const NonPoExpenseVoucherModal = ({
                           {row.parentGl}
                         </td>
                         <td className="py-3 px-3 font-mono text-gray-600 text-xs">
-                          {row.costCenter}
+                          {row.costCentre || row.costCenter || '—'}
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-bold text-gray-900">
                           {row.debit > 0 ? formatAmountINR(row.debit) : '—'}
@@ -309,13 +341,23 @@ const NonPoExpenseVoucherModal = ({
             </div>
           </div>
 
+          {/* Warnings (if any from backend) */}
+          {Array.isArray(apiWarnings) && apiWarnings.length > 0 && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 space-y-1">
+              {apiWarnings.map((w, i) => (
+                <div key={i}>⚠️ {w}</div>
+              ))}
+            </div>
+          )}
+
           {/* Narration Box */}
           <div className="bg-gray-50 rounded-xl p-3 border border-gray-200">
             <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
               Narration / Journal Note
             </span>
             <p className="text-xs text-gray-700 font-mono">
-              Being Non-PO Emergency Expense claim {claim.claimId} booked for site {claim.siteName} towards {claim.expenseType} ({claim.categoryName}). Approved by Accounts Manager.
+              {apiNarration ||
+                `Being Non-PO Emergency Expense claim ${resolvedClaimId} booked for site ${resolvedSiteName} towards ${claim.expenseType || ''} (${claim.categoryName || ''}). Approved by Accounts Manager.`}
             </p>
           </div>
 
