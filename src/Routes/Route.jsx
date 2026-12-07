@@ -270,6 +270,8 @@ import AVPNonPoApprovalPage from '../Features/Non PO Expense/Pages/AVPNonPoAppro
 import VPNonPoApprovalPage from '../Features/Non PO Expense/Pages/VPNonPoApprovalPage'
 import AENonPoApprovalPage from '../Features/Non PO Expense/Pages/AENonPoApprovalPage'
 import AMNonPoApprovalPage from '../Features/Non PO Expense/Pages/AMNonPoApprovalPage'
+import NonPoExpenseLedgerPage from '../Features/Master/Non PO/Expense/Pages/NonPoExpenseLedgerPage'
+import NonPoLiabilityLedgerPage from '../Features/Master/Non PO/Liability/Pages/NonPoLiabilityLedgerPage'
 // =============================================================
 // =================================================================
 
@@ -1143,6 +1145,14 @@ export const router = createBrowserRouter([
       {
         path: 'non-po-expense-approvals',
         element: <AMNonPoApprovalPage />,
+      },
+      {
+        path: 'non-po-expense-ledger',
+        element: <NonPoExpenseLedgerPage />,
+      },
+      {
+        path: 'non-po-liability-ledger',
+        element: <NonPoLiabilityLedgerPage />,
       },
       // ************************************Master Dummy********************************************
       // Client Ledger Route

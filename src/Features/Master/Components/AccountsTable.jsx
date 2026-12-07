@@ -460,6 +460,28 @@ const AccountsTable = ({
     if (account.type === 'ACCOUNT') {
       console.log('🔍 Clicked Account:', account.code, account.name)
 
+      const trimmedCode = (account.code || '').trim().toUpperCase()
+      const lowerName = (account.name || '').trim().toLowerCase()
+
+      // QUICK ROUTE: Non-PO Expense & Liability Ledgers
+      if (
+        trimmedCode === 'X2003001' ||
+        trimmedCode.startsWith('X2003001') ||
+        (trimmedCode.startsWith('X2003') && (lowerName.includes('non po') || lowerName.includes('non-po')))
+      ) {
+        navigate('/dashboard/account-manager/non-po-expense-ledger')
+        return
+      }
+
+      if (
+        trimmedCode === 'L2001003' ||
+        trimmedCode.startsWith('L2001003') ||
+        (trimmedCode.startsWith('L2001') && (lowerName.includes('non po') || lowerName.includes('non-po')))
+      ) {
+        navigate('/dashboard/account-manager/non-po-liability-ledger')
+        return
+      }
+
       // QUICK ROUTE: Ensure Round Off revenue ledger opens correctly
       if (
         account.code === 'R2001001' ||
@@ -495,6 +517,16 @@ const AccountsTable = ({
         account.code === 'L2001001' ||
         (account.code.startsWith('L2001001') &&
           account.name.toLowerCase().includes('conveyance payable'))
+
+      const isNonPoExpenseAccount =
+        account.code === 'X2003001' ||
+        (account.code.startsWith('X2003') &&
+          account.name.toLowerCase().includes('non po'))
+
+      const isNonPoLiabilityAccount =
+        account.code === 'L2001003' ||
+        (account.code.startsWith('L2001003') &&
+          account.name.toLowerCase().includes('non po'))
 
       const isEmployeeAccount =
         account.code.startsWith('A3002') || account.name.toLowerCase().includes('employee advance')
@@ -902,6 +934,10 @@ const AccountsTable = ({
       } else if (isConveyancePayableAccount) {
         console.log('✅ Navigating to Conveyance Payable Ledger')
         navigate(`/dashboard/account-manager/conveyance-payable-ledger`)
+      } else if (isNonPoExpenseAccount) {
+        navigate(`/dashboard/account-manager/non-po-expense-ledger`)
+      } else if (isNonPoLiabilityAccount) {
+        navigate(`/dashboard/account-manager/non-po-liability-ledger`)
       } else if (isEmployeeAccount) {
         console.log('✅ Navigating to Employee Ledger')
         navigate(`/dashboard/account-manager/ledger/${account.code}`)

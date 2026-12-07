@@ -485,7 +485,7 @@ export const postNonPoExpenseVoucher = async (claimId, voucherPayload) => {
     totalAmount: Number(voucherPayload.totalAmount || 0),
     baseExpense: Number(voucherPayload.baseExpense || 0),
     totalGstAmount: Number(voucherPayload.totalGstAmount || 0),
-    gstType: voucherPayload.gstType || 'intra',
+    gstType: voucherPayload.gstType === 'inter' ? 'inter' : 'intra',
     cgstAmount: Number(voucherPayload.cgstAmount || 0),
     sgstAmount: Number(voucherPayload.sgstAmount || 0),
     igstAmount: Number(voucherPayload.igstAmount || 0),
