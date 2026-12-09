@@ -60,6 +60,20 @@ const PaymentBankSelectionModal = ({
         debit: 'Conveyance expense accounts will be debited',
       },
     },
+    nonPo: {
+      color: 'amber',
+      title: 'Select Payment Bank Account',
+      fields: {
+        name: 'Beneficiary Name',
+        invoices: 'Claim ID',
+        amount: 'Approved Amount',
+        fallbackAmount: 'Total Amount',
+      },
+      infoText: {
+        credit: 'Selected bank will be credited (money out)',
+        debit: 'Non PO Liability Ledger (L2001003) will be debited',
+      },
+    },
   }
 
   const currentConfig = config[paymentType] || config.vendor

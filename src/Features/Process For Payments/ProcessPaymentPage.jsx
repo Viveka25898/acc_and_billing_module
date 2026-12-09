@@ -10,6 +10,7 @@ import InvoiceViewer from './Components/InvoiceReviewer'
 import PaymentEntryModal from './Components/PaymentEntryModal'
 import RelieverPaymentsSection from './Components/RelieverPaymentSection'
 import ConveyancePaymentsSection from './Components/ConveyancePaymentsSection'
+import NonPoPaymentsSection from './Components/NonPoPaymentsSection'
 import PaymentBankSelectionModal from './Components/PaymentBankSelectionModal'
 
 import { parseVendorExcelFile } from './utils/excelHelpers'
@@ -27,12 +28,14 @@ const TABS = [
   { id: 'vendor', label: 'Vendor Payments', color: 'green' },
   { id: 'reliever', label: 'Reliever Payments', color: 'blue' },
   { id: 'conveyance', label: 'Conveyance Payments', color: 'purple' },
+  { id: 'nonPo', label: 'Non-PO Payments', color: 'amber' },
 ]
 
 const TAB_ACTIVE_CLASSES = {
   green: 'border-green-500 text-green-700 bg-green-50',
   blue: 'border-blue-500 text-blue-700 bg-blue-50',
   purple: 'border-purple-500 text-purple-700 bg-purple-50',
+  amber: 'border-amber-500 text-amber-700 bg-amber-50',
 }
 
 // ─── Spinner ──────────────────────────────────────────────────────────────────
@@ -42,6 +45,7 @@ const Spinner = ({ size = 'md', color = 'green' }) => {
     green: 'border-green-500',
     blue: 'border-blue-500',
     purple: 'border-purple-500',
+    amber: 'border-amber-500',
   }
   const border_cls = borderColors[color] || 'border-green-500'
   return (
@@ -652,6 +656,7 @@ export default function ProcessPaymentPage() {
     green: 'from-green-600 to-green-500',
     blue: 'from-blue-600 to-blue-500',
     purple: 'from-purple-600 to-purple-500',
+    amber: 'from-amber-600 to-amber-500',
   }[activeTabMeta?.color || 'green']
 
   const renderContent = () => {
@@ -689,6 +694,8 @@ export default function ProcessPaymentPage() {
         return <RelieverPaymentsSection />
       case 'conveyance':
         return <ConveyancePaymentsSection />
+      case 'nonPo':
+        return <NonPoPaymentsSection />
       default:
         return null
     }

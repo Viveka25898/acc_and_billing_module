@@ -27,3 +27,4 @@ dist-ssr
 .env
 deploy/test/*.crt
 deploy/test/*.key
+Client wise MIS & Billing Process/
