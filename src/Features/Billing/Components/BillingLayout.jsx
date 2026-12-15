@@ -19,7 +19,7 @@ const BillingLayout = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Navbar */}
-        <BillingManagerNavbar />
+        <BillingManagerNavbar showCalculator={true} />
 
         {/* Page Content with Scroll */}
         <main className="flex-1 overflow-y-auto">
@@ -61,9 +61,8 @@ const MobileBillingSidebar = () => {
 
       {/* Sidebar */}
       <div
-        className={`fixed top-0 left-0 h-full w-64 bg-white shadow-xl z-50 transform transition-transform duration-300 ${
-          isOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`fixed top-0 left-0 h-full w-64 bg-white shadow-xl z-50 transform transition-transform duration-300 ${isOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
       >
         <div className="flex justify-end p-4">
           <button onClick={() => setIsOpen(false)} className="text-gray-600 hover:text-gray-900">

@@ -35,9 +35,8 @@ const AESidebar = () => {
 
       {/* Sidebar */}
       <div
-        className={`fixed top-0 left-0 h-full w-48 bg-green-700 text-white shadow-lg transform transition-transform ${
-          isOpen ? "translate-x-0" : "-translate-x-full"
-        } lg:translate-x-0 lg:w-48 lg:block`}
+        className={`fixed top-0 left-0 h-full w-48 bg-green-700 text-white shadow-lg transform transition-transform ${isOpen ? "translate-x-0" : "-translate-x-full"
+          } lg:translate-x-0 lg:w-48 lg:block`}
       >
         {/* Header */}
         <div className="p-4 bg-green-800 text-center">
@@ -53,7 +52,7 @@ const AESidebar = () => {
           </li>
           <hr className="border-white mx-4" />
 
-           <li className="px-6 py-2 hover:bg-green-600 cursor-pointer text-sm">
+          <li className="px-6 py-2 hover:bg-green-600 cursor-pointer text-sm">
             <NavLink to="/dashboard/ae/advance-approval-requests">Employee Advance Approval</NavLink>
           </li>
           <hr className="border-white mx-4" />
@@ -63,12 +62,17 @@ const AESidebar = () => {
           </li>
           <hr className="border-white mx-4" />
 
-           <li className="px-6 py-2 hover:bg-green-600 cursor-pointer text-sm">
-            <NavLink to="/dashboard/ae/invoice-review">Invoices from PH</NavLink>
-          </li>
-          <hr className="border-white mx-4" />
+          <li className="px-6 py-2 hover:bg-green-600 cursor-pointer text-sm">
+      <NavLink to="/dashboard/ae/non-po-expense-approvals">Non-PO Approvals</NavLink>
+    </li>
+    <hr className="border-white mx-4" />
 
-          {/*<li className="px-6 py-2 hover:bg-green-600 cursor-pointer text-sm">
+    <li className="px-6 py-2 hover:bg-green-600 cursor-pointer text-sm">
+      <NavLink to="/dashboard/ae/invoice-review">Invoices from PH</NavLink>
+    </li>
+    <hr className="border-white mx-4" />
+
+    {/*<li className="px-6 py-2 hover:bg-green-600 cursor-pointer text-sm">
             <NavLink to="/dashboard/ae/vendor-creation">Create Vendor</NavLink>
           </li>
           <hr className="border-white mx-4" />
@@ -105,18 +109,18 @@ const AESidebar = () => {
           </li>
           <hr className="border-white mx-4" />*/}
 
-          <li className="px-6 py-2 hover:bg-green-600 cursor-pointer text-sm ">
-            <NavLink to="/dashboard/ae/conveyance-approval">Conveyance Approval</NavLink>
-          </li>
-          <hr className="border-white mx-4" />
+    <li className="px-6 py-2 hover:bg-green-600 cursor-pointer text-sm ">
+      <NavLink to="/dashboard/ae/conveyance-approval">Conveyance Approval</NavLink>
+    </li>
+    <hr className="border-white mx-4" />
 
-           <li className="px-6 py-2 hover:bg-green-600 cursor-pointer text-sm mb-10">
-            <NavLink to="/dashboard/ae/reliever-approval">Reliever Approval</NavLink>
-          </li> 
-          <hr className="border-white mx-4" />
-          
-        </ul>
-      </div>
+    <li className="px-6 py-2 hover:bg-green-600 cursor-pointer text-sm mb-10">
+      <NavLink to="/dashboard/ae/reliever-approval">Reliever Approval</NavLink>
+    </li>
+    <hr className="border-white mx-4" />
+
+  </ul>
+      </div >
     </>
   );
 };

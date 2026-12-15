@@ -11,6 +11,7 @@ import relieverReducer from './store/slices/relieverSlice'
 import conveyanceReducer from './store/slices/conveyanceSlice'
 import rentExpenseReducer from './store/slices/rentExpenseSlice'
 import vendorPaymentReducer from './store/slices/vendorPaymentSlice'
+import nonPoExpenseReducer from './store/slices/nonPoExpenseSlice'
 
 const store = configureStore({
   reducer: {
@@ -24,6 +25,7 @@ const store = configureStore({
     conveyance: conveyanceReducer,
     rentExpense: rentExpenseReducer,
     vendorPayment: vendorPaymentReducer,
+    nonPoExpense: nonPoExpenseReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({
@@ -35,6 +37,9 @@ const store = configureStore({
           'advanceSettlement/submitSettlement/fulfilled',
           'advanceSettlement/submitSettlement/rejected',
           'conveyance/submitConveyanceClaim/pending',
+          'nonPoExpense/submitClaim/pending',
+          'nonPoExpense/submitClaim/fulfilled',
+          'nonPoExpense/submitClaim/rejected',
         ],
         ignoredActionPaths: ['payload.blob', 'meta.arg'],
       },

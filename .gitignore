@@ -27,3 +27,5 @@ dist-ssr
 .env
 deploy/test/*.crt
 deploy/test/*.key
+Client wise MIS & Billing Process/
+src/Features/Billing/BILLING_MODULE_UNIVERSAL_ARCHITECTURE_PLAN.md

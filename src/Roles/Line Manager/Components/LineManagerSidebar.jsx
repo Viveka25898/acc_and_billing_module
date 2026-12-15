@@ -7,8 +7,8 @@ import { selectRole, selectRegion } from '../../../Auth/authSlice'
 
 // Derive base path from role so regional-head uses /dashboard/regional-head/* instead of /dashboard/line-manager/*
 const BASE_PATH_BY_ROLE = {
-  'line-manager':   '/dashboard/line-manager',
-  'regional-head':  '/dashboard/regional-head',
+  'line-manager': '/dashboard/line-manager',
+  'regional-head': '/dashboard/regional-head',
 }
 
 const LineManagerSidebar = () => {
@@ -20,14 +20,17 @@ const LineManagerSidebar = () => {
   const regionLabel = region ? `${region.charAt(0).toUpperCase()}${region.slice(1).toLowerCase()} Region` : ''
 
   const links = [
-    { to: base,                                         label: 'Dashboard' },
-    { to: `${base}/advance-request`,                    label: 'Advance Request' },
-    { to: `${base}/advance-approval`,                   label: 'Employee Advance Approval' },
-    { to: `${base}/advance-settelment`,                 label: 'Settlement Approvals' },
-    { to: `${base}/submit-advance-settlement`,          label: 'Submit Advance Settlement' },
-     { to: `${base}/conveyance-approval`,                label: 'Conveyance Approval' },
-     { to: `${base}/conveyance-form`,                    label: 'Conveyance Form' },
-    { to: `${base}/line-manager-reliever-approval`,     label: 'Reliever Requests Approval' },
+    { to: base, label: 'Dashboard' },
+    { to: `${base}/advance-request`, label: 'Advance Request' },
+    { to: `${base}/advance-approval`, label: 'Employee Advance Approval' },
+    { to: `${base}/advance-settelment`, label: 'Settlement Approvals' },
+    { to: `${base}/submit-advance-settlement`, label: 'Submit Advance Settlement' },
+    { to: `${base}/conveyance-approval`, label: 'Conveyance Approval' },
+    { to: `${base}/conveyance-form`, label: 'Conveyance Form' },
+    { to: `${base}/line-manager-reliever-approval`, label: 'Reliever Requests Approval' },
+    { to: `${base}/non-po-expense-request`, label: 'Non-PO Expense Request' },
+    // { to: `${base}/my-non-po-requests`,                 label: 'My Non-PO Requests' },
+    { to: `${base}/non-po-expense-approvals`, label: 'Non-PO Approvals' },
   ]
 
   return (
@@ -41,9 +44,8 @@ const LineManagerSidebar = () => {
       </button>
 
       <div
-        className={`fixed top-0 left-0 h-full w-48 bg-green-700 text-white shadow-lg transform ${
-          isOpen ? 'translate-x-0' : '-translate-x-full'
-        } transition-transform lg:translate-x-0 lg:w-48 lg:block`}
+        className={`fixed top-0 left-0 h-full w-48 bg-green-700 text-white shadow-lg transform ${isOpen ? 'translate-x-0' : '-translate-x-full'
+          } transition-transform lg:translate-x-0 lg:w-48 lg:block`}
       >
         <div className="p-4 bg-green-800 text-center">
           <p className="text-base font-semibold">{roleLabel}</p>
@@ -57,8 +59,7 @@ const LineManagerSidebar = () => {
                 to={to}
                 end={to === base}
                 className={({ isActive }) =>
-                  `block px-6 py-2 text-sm cursor-pointer hover:bg-green-600 transition ${
-                    isActive ? 'bg-green-600 font-semibold' : ''
+                  `block px-6 py-2 text-sm cursor-pointer hover:bg-green-600 transition ${isActive ? 'bg-green-600 font-semibold' : ''
                   }`
                 }
               >
