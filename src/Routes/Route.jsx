@@ -275,6 +275,28 @@ const RoundOffLedgerPage = load(() => import('../Features/Billing/Ledgers').then
 const AVPDashboard = load(() => import('../Roles/AVP Opearations/Pages/AVPDashboard'))
 const AVPHome = load(() => import('../Roles/AVP Opearations/Components/AVPHome'))
 
+// ============== NON-PO EXPENSE TRACKING IMPORTS ==============
+const EmployeeNonPoExpenseForm = load(() => import('../Features/Non PO Expense/Pages/EmployeeNonPoExpenseForm'))
+const EmployeeNonPoMyRequests = load(() => import('../Features/Non PO Expense/Pages/EmployeeNonPoMyRequests'))
+const EmployeeNonPoExpenseEditWrapper = load(() => import('../Features/Non PO Expense/Pages/EmployeeNonPoExpenseEditWrapper'))
+const OENonPoExpenseForm = load(() => import('../Features/Non PO Expense/Pages/OENonPoExpenseForm'))
+const OENonPoMyRequests = load(() => import('../Features/Non PO Expense/Pages/OENonPoMyRequests'))
+const OENonPoExpenseEditWrapper = load(() => import('../Features/Non PO Expense/Pages/OENonPoExpenseEditWrapper'))
+const RHNonPoExpenseForm = load(() => import('../Features/Non PO Expense/Pages/RHNonPoExpenseForm'))
+const RHNonPoMyRequests = load(() => import('../Features/Non PO Expense/Pages/RHNonPoMyRequests'))
+const RHNonPoExpenseEditWrapper = load(() => import('../Features/Non PO Expense/Pages/RHNonPoExpenseEditWrapper'))
+const AVPNonPoExpenseForm = load(() => import('../Features/Non PO Expense/Pages/AVPNonPoExpenseForm'))
+const AVPNonPoMyRequests = load(() => import('../Features/Non PO Expense/Pages/AVPNonPoMyRequests'))
+const AVPNonPoExpenseEditWrapper = load(() => import('../Features/Non PO Expense/Pages/AVPNonPoExpenseEditWrapper'))
+const RHNonPoApprovalPage = load(() => import('../Features/Non PO Expense/Pages/RHNonPoApprovalPage'))
+const AVPNonPoApprovalPage = load(() => import('../Features/Non PO Expense/Pages/AVPNonPoApprovalPage'))
+const VPNonPoApprovalPage = load(() => import('../Features/Non PO Expense/Pages/VPNonPoApprovalPage'))
+const AENonPoApprovalPage = load(() => import('../Features/Non PO Expense/Pages/AENonPoApprovalPage'))
+const AMNonPoApprovalPage = load(() => import('../Features/Non PO Expense/Pages/AMNonPoApprovalPage'))
+const NonPoExpenseLedgerPage = load(() => import('../Features/Master/Non PO/Expense/Pages/NonPoExpenseLedgerPage'))
+const NonPoLiabilityLedgerPage = load(() => import('../Features/Master/Non PO/Liability/Pages/NonPoLiabilityLedgerPage'))
+// =============================================================
+
 const masterLedgerRoutes = [
   // ================= MASTER & LEDGER PATHS =================
   {
@@ -784,28 +806,6 @@ const masterLedgerRoutes = [
     element: <NonPoLiabilityLedgerPage />,
   },
 ]
-
-// ============== NON-PO EXPENSE TRACKING IMPORTS ==============
-const EmployeeNonPoExpenseForm = load(() => import('../Features/Non PO Expense/Pages/EmployeeNonPoExpenseForm'))
-const EmployeeNonPoMyRequests = load(() => import('../Features/Non PO Expense/Pages/EmployeeNonPoMyRequests'))
-const EmployeeNonPoExpenseEditWrapper = load(() => import('../Features/Non PO Expense/Pages/EmployeeNonPoExpenseEditWrapper'))
-const OENonPoExpenseForm = load(() => import('../Features/Non PO Expense/Pages/OENonPoExpenseForm'))
-const OENonPoMyRequests = load(() => import('../Features/Non PO Expense/Pages/OENonPoMyRequests'))
-const OENonPoExpenseEditWrapper = load(() => import('../Features/Non PO Expense/Pages/OENonPoExpenseEditWrapper'))
-const RHNonPoExpenseForm = load(() => import('../Features/Non PO Expense/Pages/RHNonPoExpenseForm'))
-const RHNonPoMyRequests = load(() => import('../Features/Non PO Expense/Pages/RHNonPoMyRequests'))
-const RHNonPoExpenseEditWrapper = load(() => import('../Features/Non PO Expense/Pages/RHNonPoExpenseEditWrapper'))
-const AVPNonPoExpenseForm = load(() => import('../Features/Non PO Expense/Pages/AVPNonPoExpenseForm'))
-const AVPNonPoMyRequests = load(() => import('../Features/Non PO Expense/Pages/AVPNonPoMyRequests'))
-const AVPNonPoExpenseEditWrapper = load(() => import('../Features/Non PO Expense/Pages/AVPNonPoExpenseEditWrapper'))
-const RHNonPoApprovalPage = load(() => import('../Features/Non PO Expense/Pages/RHNonPoApprovalPage'))
-const AVPNonPoApprovalPage = load(() => import('../Features/Non PO Expense/Pages/AVPNonPoApprovalPage'))
-const VPNonPoApprovalPage = load(() => import('../Features/Non PO Expense/Pages/VPNonPoApprovalPage'))
-const AENonPoApprovalPage = load(() => import('../Features/Non PO Expense/Pages/AENonPoApprovalPage'))
-const AMNonPoApprovalPage = load(() => import('../Features/Non PO Expense/Pages/AMNonPoApprovalPage'))
-const NonPoExpenseLedgerPage = load(() => import('../Features/Master/Non PO/Expense/Pages/NonPoExpenseLedgerPage'))
-const NonPoLiabilityLedgerPage = load(() => import('../Features/Master/Non PO/Liability/Pages/NonPoLiabilityLedgerPage'))
-// =============================================================
 
 export const router = createBrowserRouter([
   {
